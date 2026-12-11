@@ -170,6 +170,23 @@ G.accept(w, 0);
 assert.deepStrictEqual(G.settle(w, 61000, seq([0.9])), { won: false, stake: 300, debt: false });
 assert.strictEqual(w.cash, 0);
 
+// ---- the journal ----
+var j = G.newState(0); j.offerAt = 1e15; j.at = 4000;
+j.cash = 1000; G.pay(j);
+assert.deepStrictEqual(j.log[0], { at: 4000, text: 'Repayment 1 of 10', fig: '\u2212$1,000', bad: false });
+G.borrow(j, 5000);
+assert.deepStrictEqual([j.log[0].fig, j.log[0].bad], ['+$650', true]);
+j.cash = 1e4; G.buy(j, 'papers', 10);
+assert.strictEqual(j.log[0].text, '10 paper rounds: they now earn double');
+G.advance(j, j.at + 3600000);
+assert.deepStrictEqual([j.log[1].text, j.log[0].text, j.log[0].bad], ['Away for 1 h: the businesses earned', 'Interest while away', true]);
+for (i = 0; i < 40; i++) G.borrow(j, j.sharkAt + 1);
+assert.strictEqual(j.log.length, 30, 'only the last 30 entries are kept');
+j.cash = 1e12; while (G.pay(j)) { /* clear it */ }
+assert.strictEqual(j.log[0].text, 'Debt cleared: everything you earn doubles');
+assert.deepStrictEqual(G.load(G.save(j), 1e12).log, j.log);
+assert.deepStrictEqual(G.load('{"log":[1,null,{"text":5},{"text":"ok","fig":7,"bad":"yes","at":-1}]}', 9).log, [{ at: 0, text: 'ok', fig: '', bad: false }]);
+
 // ---- selling up ----
 var v = G.newState(0);
 v.runEarned = 4e6; v.earned = 4e6; v.cash = 5000; v.owned.papers = 30; v.tap = 2;

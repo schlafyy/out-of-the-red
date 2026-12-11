@@ -23,12 +23,22 @@
     { id: 'studio', name: 'Software studio', plural: 'software studios', cost: 400e6, income: 70000 },
   ];
 
+  var LOG_MAX = 30; // entries kept in the journal
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
     return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
-      sharkAt: 0, offer: null, wager: null, offerAt: 0, stats: newStats(), at: now === undefined ? Date.now() : now };
+      sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
+  // The journal: what happened to the debt and the business, newest first. `bad` entries are written in red.
+  function entry(s, text, fig, bad) {
+    s.log.unshift({ at: s.at, text: text, fig: fig || '', bad: !!bad });
+    if (s.log.length > LOG_MAX) s.log.length = LOG_MAX;
+  }
+  function span(secs) {
+    var m = Math.round(secs / 60);
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+  }
   function scale(s) { return Math.pow(DEBT_GROWTH, s.run); }
   function clear(s) { return s.debt <= 0; }
   // Every repayment adds 10% to all earnings, being out of debt doubles them, reputation adds 10% a point.
@@ -57,7 +67,9 @@
     var b = find(id), price = b && n > 0 ? cost(b, owned(s, id), n) : Infinity;
     if (price > s.cash) return false;
     s.cash -= price;
+    var was = doubles(owned(s, id));
     s.owned[id] = owned(s, id) + n;
+    if (doubles(owned(s, id)) > was) entry(s, owned(s, id) + ' ' + b.plural + ': they now earn double');
     return true;
   }
   function train(s) {
@@ -79,7 +91,10 @@
   // Takes `amount` off the debt; the last of it goes with the last stamp.
   function cut(s, amount) {
     s.debt -= amount;
-    if (s.debt < 0.5) { s.debt = 0; s.paid = PAYMENTS; s.offer = null; } // a waiting offer was staked on a debt that is gone
+    if (s.debt < 0.5) { // a waiting offer was staked on a debt that is gone
+      s.debt = 0; s.paid = PAYMENTS; s.offer = null;
+      entry(s, 'Debt cleared: everything you earn doubles');
+    }
   }
   // The next instalment; after the tenth, whatever interest and loans have left.
   function instalment(s, i) { return INSTALMENTS[i] * scale(s); }
@@ -95,6 +110,7 @@
     var amount = payable(s);
     if (!amount) return false;
     s.cash -= amount;
+    entry(s, s.paid < PAYMENTS ? 'Repayment ' + (s.paid + 1) + ' of ' + PAYMENTS : 'Paid toward interest and loans', money(-amount));
     if (s.paid < PAYMENTS) s.paid++;
     cut(s, amount);
     return true;
@@ -109,6 +125,7 @@
     s.debt += amount * (1 + SHARK_FEE);
     s.sharkAt = now + SHARK_WAIT * 1000;
     s.stats.loans++;
+    entry(s, 'Loan shark: ' + money(amount) + ' in hand, more on the debt', '+' + money(amount * (1 + SHARK_FEE)), true);
     return true;
   }
 
@@ -169,6 +186,8 @@
       if (won) { s.stats.won++; if (onDebt) { moved = Math.min(moved, s.debt); cut(s, moved); } else gain(s, moved); }
       else { s.stats.lost++; if (onDebt) s.debt += moved; else { moved = Math.min(s.cash, moved); s.cash -= moved; } }
       result = { won: won, stake: moved, debt: onDebt };
+      entry(s, (won ? 'Wager won: ' : 'Wager lost: ') + (onDebt ? (won ? 'off the debt' : 'added to the debt') : (won ? 'paid to you' : 'paid by you')),
+        (won === onDebt ? '\u2212' : '+') + money(moved), !won);
       s.wager = null;
       s.offerAt = now + OFFER_WAIT * 1000;
     }
@@ -186,6 +205,7 @@
     s.run++;
     s.cash = 0; s.runEarned = 0; s.owned = {}; s.tap = 0; s.paid = 0;
     s.debt = BASE_DEBT * scale(s);
+    entry(s, 'Sold up: venture no. ' + (s.run + 1) + ' begins', '+' + got + ' reputation');
     s.sharkAt = 0; s.offer = null; s.wager = null; s.offerAt = now + OFFER_WAIT * 1000;
     return true;
   }
@@ -202,7 +222,14 @@
     s.stats.secs += secs;
     s.at = now;
     // a wager that ran out while the game was closed is called off, not lost
-    if (away && s.wager && now >= s.wager.until && progress(s) < s.wager.target) { s.wager = null; s.offerAt = now; voided = true; }
+    if (away) {
+      entry(s, 'Away for ' + span(secs) + ': the businesses earned', '+' + money(got));
+      if (charged >= 1) entry(s, 'Interest while away', '+' + money(charged), true);
+    }
+    if (away && s.wager && now >= s.wager.until && progress(s) < s.wager.target) {
+      s.wager = null; s.offerAt = now; voided = true;
+      entry(s, 'Wager called off while you were away');
+    }
     return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided };
   }
 
@@ -237,6 +264,11 @@
     s.offer = deal(d.offer, false);
     s.wager = deal(d.wager, true);
     if (s.wager) s.offer = null;
+    if (Array.isArray(d.log)) {
+      s.log = d.log.slice(0, LOG_MAX).filter(function (e) { return e && typeof e === 'object' && typeof e.text === 'string'; }).map(function (e) {
+        return { at: num(e.at, now), text: e.text.slice(0, 80), fig: typeof e.fig === 'string' ? e.fig.slice(0, 24) : '', bad: e.bad === true };
+      });
+    }
     Object.keys(s.stats).forEach(function (k) { s.stats[k] = num(d.stats && d.stats[k], 1e300); });
     var at = num(d.at, now);
     if (at) s.at = at;
@@ -262,7 +294,7 @@
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
     buy: buy, train: train, tap: tap, instalment: instalment, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
     borrow: borrow, makeOffer: makeOffer, terms: terms, progress: progress, accept: accept, decline: decline, settle: settle,
-    repGain: repGain, nextDebt: nextDebt, sell: sell, advance: advance, save: save, load: load, money: money,
+    repGain: repGain, nextDebt: nextDebt, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Game = api;
 }(this));

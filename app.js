@@ -9,6 +9,8 @@
   var qty = '1';
   var wasClear = G.clear(s);
   var hint = false, ledgerSeen = false, noteTimer;
+  var lastDebt = s.debt, countdown = null, journalKey = '';
+  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function persist() { try { localStorage.setItem(KEY, G.save(s)); } catch (e) { /* storage full or blocked */ } }
   // Writes only when the text changed, so the 60-a-second redraw costs nothing when numbers stand still.
@@ -28,6 +30,7 @@
     clearTimeout(noteTimer);
     if (secs !== 0) noteTimer = setTimeout(function () { $('note').hidden = true; }, (secs || 7) * 1000);
   }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function compact(n) { return '$' + (n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : +(n / 1e3).toFixed(1) + 'K'); }
 
   // ---- built once ----
@@ -43,7 +46,14 @@
       n: li.querySelector('.buy-n'), cost: li.querySelector('.buy-cost'), amount: 0 };
     r.btn.addEventListener('click', function () {
       var next = b.id === 'train' ? 0 : G.nextMilestone(G.owned(s, b.id));
+      var before = b.id === 'train' ? G.tapValue(s) : G.income(s);
       if (!(b.id === 'train' ? G.train(s) : G.buy(s, b.id, r.amount))) return;
+      // what the purchase added, rising off its row
+      var up = document.createElement('span');
+      up.className = 'gain';
+      up.textContent = b.id === 'train' ? '+' + G.money(G.tapValue(s) - before, true) + ' a tap' : '+' + G.money(G.income(s) - before, true) + ' a second';
+      up.addEventListener('animationend', function () { up.remove(); });
+      li.appendChild(up);
       if (hint) $('note').hidden = true; // the first-run hint has done its job
       if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
       persist();
@@ -67,6 +77,18 @@
   // ---- drawn every frame ----
   function draw() {
     var now = Date.now(), rate = G.income(s), clear = G.clear(s);
+    // the moment the debt clears, the red figure runs down to zero before the screen turns green
+    if (clear && !wasClear && !calm && !countdown) countdown = { from: lastDebt, until: now + 1300 };
+    lastDebt = s.debt || lastDebt;
+    if (countdown) {
+      var k = Math.max(0, (countdown.until - now) / 1300);
+      if (k > 0) {
+        put($('headline'), G.money(-Math.ceil(countdown.from * k * k * k)));
+        put($('headline-label'), 'You owe this');
+        return;
+      }
+      countdown = null;
+    }
     put($('headline-label'), clear ? 'In the black' : s.paid ? 'You owe this, and it grows ' + G.money(G.interest(s), true) + ' a second' : 'You owe this. No interest until your first repayment.');
     if (clear && !wasClear) {
       $('headline').classList.add('pop');
@@ -180,6 +202,15 @@
       put($('sell-text'), !clear ? 'Once you are out of debt you can sell everything and start a bigger venture with a bigger debt. What you earned in this one becomes reputation, which raises everything you earn for good.'
         : 'Sell every business and start again owing ' + G.money(G.nextDebt(s)) + '. You keep ' + rep + ' reputation from this venture: +' +
           Math.round(rep * G.REP_BONUS * 100) + '% to everything you earn, for good. The longer you stay first, the more you take with you.');
+      var key = s.log.length + ':' + (s.log[0] ? s.log[0].at + s.log[0].text : '');
+      if (key !== journalKey) {
+        journalKey = key;
+        $('journal').innerHTML = s.log.length ? s.log.map(function (e) {
+          var d = new Date(e.at), old = Date.now() - e.at > 20 * 3600000;
+          var when = (old ? d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' : '') + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return '<li><span><time>' + when + '</time>' + esc(e.text) + '</span><b class="' + (e.bad ? 'bad' : '') + '">' + esc(e.fig) + '</b></li>';
+        }).join('') : '<li class="none">Nothing yet. Repayments, loans and wagers are written down here.</li>';
+      }
       $('sell').disabled = rep < 1;
       put($('sell'), !clear ? 'Clear the debt first' : rep < 1 ? 'Earn more before selling' : 'Sell up for ' + rep + ' reputation');
     }
