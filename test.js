@@ -117,28 +117,28 @@ assert.strictEqual(G.tapCost(t), 240);
 // ---- the collector ----
 var c = G.newState(0);
 assert.strictEqual(G.settle(c, 0, seq([0.9])), null);
-assert.deepStrictEqual(c.offer, { kind: 'tap', id: '', stake: 20000 });
+assert.deepStrictEqual(c.offer, { kind: 'tap', id: '', stake: 10000 });
 assert.deepStrictEqual(G.terms(c, c.offer), { target: 90, secs: 60 });
 assert.strictEqual(G.accept(c, 1000), true);
 assert.strictEqual(c.offer, null);
 for (i = 0; i < 89; i++) G.tap(c);
 assert.strictEqual(G.settle(c, 30000), null, 'not there yet, time left');
 G.tap(c);
-assert.deepStrictEqual(G.settle(c, 31000), { won: true, stake: 20000, debt: true });
-assert.strictEqual(c.debt, 980000);
+assert.deepStrictEqual(G.settle(c, 31000), { won: true, stake: 10000, debt: true });
+assert.strictEqual(c.debt, 990000);
 assert.strictEqual(c.wager, null);
 assert.strictEqual(G.settle(c, 60000, seq([0.9])), null);
-assert.strictEqual(c.offer, null, 'a minute between wagers');
-G.settle(c, 91000, seq([0.5]));
+assert.strictEqual(c.offer, null, 'a wait between wagers');
+G.settle(c, 181000, seq([0.5]));
 assert.strictEqual(c.offer.kind, 'cash');
-G.accept(c, 91000);
-assert.deepStrictEqual(G.settle(c, 91000 + 120000, seq([0.9])), { won: false, stake: c.stats.lost && 19600, debt: true });
-assert.strictEqual(c.debt, 999600);
+G.accept(c, 181000);
+assert.deepStrictEqual(G.settle(c, 181000 + 120000, seq([0.9])), { won: false, stake: c.stats.lost && 9900, debt: true });
+assert.strictEqual(c.debt, 999900);
 // an "earn" wager counts what you earn after taking it, whatever you spend meanwhile
 c.offer = { kind: 'cash', id: '', stake: 100 }; c.wager = null;
-assert.deepStrictEqual(G.terms(c, c.offer), { target: 120, secs: 120 });
+assert.deepStrictEqual(G.terms(c, c.offer), { target: 180, secs: 120 });
 G.accept(c, 5e6);
-for (i = 0; i < 120; i++) { G.tap(c); c.cash = 0; }
+for (i = 0; i < 180; i++) { G.tap(c); c.cash = 0; }
 assert.strictEqual(G.settle(c, 5e6 + 1000).won, true);
 // a wager that runs out while the game is closed is called off, not lost
 c.offer = { kind: 'tap', id: '', stake: 100 }; c.wager = null;

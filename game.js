@@ -7,7 +7,7 @@
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
   var REP_BONUS = 0.1, REP_UNIT = 250000; // reputation from selling up: +10% each, sqrt(earned / 250,000) points
-  var OFFER_WAIT = 60; // seconds between the collector's wagers
+  var OFFER_WAIT = 150; // seconds between the collector's wagers
   var GROWTH = 1.15; // each copy of a business costs 15% more than the last
   var MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400]; // owning this many doubles that business
   var TAP_COST = 60, TAP_GROWTH = 4;
@@ -133,7 +133,7 @@
   function stakeFor(s) {
     var mins = income(s) * 60;
     // out of debt the stake is cash, and never more than you hold: a loss can then always be paid in full
-    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(10 * mins, 1000), s.cash)) : Math.min(Math.max(0.02 * s.debt, 5 * mins), 0.1 * s.debt));
+    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(10 * mins, 1000), s.cash)) : 0.01 * s.debt); // in debt: 1% of it, so a keen player trims the debt without erasing it
   }
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
   // so getting ready first and then accepting wins nothing.
@@ -145,7 +145,7 @@
       var b = find(o.id), add = maxBuy(b, owned(s, o.id), s.cash) + 3; // three more than you could buy right now
       return { target: owned(s, o.id) + add, secs: Math.min(600, Math.max(60, ownSecs(s, b, add))) };
     }
-    if (o.kind === 'cash') return { target: Math.ceil((income(s) + tapValue(s)) * 120), secs: 120 };
+    if (o.kind === 'cash') return { target: Math.ceil((income(s) + 1.5 * tapValue(s)) * 120), secs: 120 };
     return { target: Math.ceil(tapValue(s) * 90), secs: 60 }; // a tap and a half a second
   }
   function makeOffer(s, rnd) {

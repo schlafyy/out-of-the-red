@@ -161,8 +161,9 @@
       var due = G.payment(s), can = G.payable(s), last = s.paid >= G.PAYMENTS;
       show($('pay'), !clear);
       $('pay').disabled = !can;
-      put($('pay-label'), 'Pay ' + G.money(Math.ceil(can || due)));
-      put($('pay-sub'), can ? (can < due ? 'part of ' + G.money(Math.ceil(due)) : '') : 'you have ' + G.money(s.cash));
+      put($('pay-label'), can && can < due ? 'Pay what you have' : 'Pay ' + G.money(Math.ceil(due)));
+      // nothing here that changes every frame: a number ticking inside the button is tiring to look at; the fill shows progress
+      put($('pay-sub'), can ? (can < due ? 'toward what is left' : '') : 'not enough cash yet');
       $('pay').style.setProperty('--p', Math.floor(Math.min(100, 100 * s.cash / (due || 1))) + '%');
       put($('pay-note'), clear ? 'Debt cleared. Everything you earn is doubled.'
         : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' of interest and loans is left; pay any amount toward it.'
