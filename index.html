@@ -19,21 +19,19 @@
   <p class="label" id="headline-label">You owe</p>
   <p class="headline" id="headline">−$1,000,000</p>
   <p class="figures"><span><span id="cash-label">Cash</span> <b id="cash">$0</b></span><span><b id="rate">$0</b> a second</span></p>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="t-books" aria-controls="p-books" aria-selected="true">Businesses</button>
+    <button type="button" role="tab" id="t-debt" aria-controls="p-debt" aria-selected="false">Debt</button>
+    <button type="button" role="tab" id="t-ledger" aria-controls="p-ledger" aria-selected="false">Ledger</button>
+  </div>
 </header>
 
 <main>
-  <p class="away" id="away" role="status" hidden></p>
+  <p class="away" id="note" role="status" hidden></p>
 
-  <section class="payoff" aria-labelledby="payoff-title">
-    <h2 id="payoff-title">Repayments</h2>
-    <ol class="stamps" id="stamps" aria-label="Repayments made"></ol>
-    <button class="btn" id="pay" type="button"></button>
-    <p class="note" id="pay-note"></p>
-  </section>
-
-  <section aria-labelledby="list-title">
+  <div id="p-books" role="tabpanel" aria-labelledby="t-books">
     <div class="listhead">
-      <h2 id="list-title">Businesses</h2>
+      <h2>Buy</h2>
       <div class="qty" id="qty" role="group" aria-label="How many to buy at once">
         <button type="button" data-n="1" aria-pressed="true">1</button>
         <button type="button" data-n="10" aria-pressed="false">10</button>
@@ -41,9 +39,46 @@
       </div>
     </div>
     <ul class="list" id="list"></ul>
-  </section>
+  </div>
 
-  <p class="foot"><button class="quiet" id="reset" type="button">Start over</button></p>
+  <div id="p-debt" role="tabpanel" aria-labelledby="t-debt" hidden>
+    <section aria-labelledby="payoff-title">
+      <h2 id="payoff-title">Repayments</h2>
+      <ol class="stamps" id="stamps" aria-label="Repayments made"></ol>
+      <button class="btn" id="pay" type="button"></button>
+      <p class="note" id="pay-note"></p>
+    </section>
+
+    <section id="collector" aria-labelledby="collector-title">
+      <h2 id="collector-title">The collector</h2>
+      <p class="say" id="wager-text"></p>
+      <div class="meter" id="wager-meter" hidden><i id="wager-bar"></i></div>
+      <p class="note" id="wager-note"></p>
+      <div class="pair" id="wager-buttons">
+        <button class="btn ink" id="accept" type="button">Take the wager</button>
+        <button class="btn plain" id="decline" type="button">Not this one</button>
+      </div>
+    </section>
+
+    <section id="shark" aria-labelledby="shark-title">
+      <h2 id="shark-title">The loan shark</h2>
+      <p class="say" id="shark-text"></p>
+      <button class="btn ink" id="borrow" type="button"></button>
+    </section>
+  </div>
+
+  <div id="p-ledger" role="tabpanel" aria-labelledby="t-ledger" hidden>
+    <section aria-labelledby="stats-title">
+      <h2 id="stats-title">The books so far</h2>
+      <dl class="stats" id="stats"></dl>
+    </section>
+    <section id="sellup" aria-labelledby="sell-title">
+      <h2 id="sell-title">Sell up</h2>
+      <p class="say" id="sell-text"></p>
+      <button class="btn ink" id="sell" type="button"></button>
+    </section>
+    <p class="foot"><button class="quiet" id="reset" type="button">Wipe everything and start over</button></p>
+  </div>
 </main>
 
 <div class="workbar">

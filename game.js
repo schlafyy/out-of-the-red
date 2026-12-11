@@ -1,31 +1,38 @@
 // Game rules only, no screen code: the page and test.js (node) both load this.
 (function (root) {
-  // The debt is repaid in ten instalments that grow, so they stay within reach as the businesses grow.
+  // The first debt is repaid in ten instalments that grow, so they stay within reach as the businesses grow.
   var INSTALMENTS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 250000, 362000];
-  var PAYMENTS = INSTALMENTS.length, DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
+  var PAYMENTS = INSTALMENTS.length, BASE_DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
+  var DEBT_GROWTH = 5; // each new venture starts with five times the debt of the last
+  var RATE = 0.01; // interest: 1% of the debt an hour
+  var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
+  var REP_BONUS = 0.1, REP_UNIT = 250000; // reputation from selling up: +10% each, sqrt(earned / 250,000) points
+  var OFFER_WAIT = 60; // seconds between the collector's wagers
   var GROWTH = 1.15; // each copy of a business costs 15% more than the last
   var MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400]; // owning this many doubles that business
   var TAP_COST = 60, TAP_GROWTH = 4;
-  var AWAY_CAP = 8 * 3600; // seconds of earnings kept while the game is closed
+  var AWAY_CAP = 8 * 3600; // seconds of earnings (and interest) counted while the game is closed
   var BUSINESSES = [
-    { id: 'papers', name: 'Paper round', cost: 15, income: 0.2 },
-    { id: 'carwash', name: 'Car wash', cost: 120, income: 1 },
-    { id: 'cart', name: 'Food cart', cost: 1300, income: 8 },
-    { id: 'laundry', name: 'Laundrette', cost: 14000, income: 50 },
-    { id: 'shop', name: 'Corner shop', cost: 160000, income: 300 },
-    { id: 'garage', name: 'Repair garage', cost: 2e6, income: 1800 },
-    { id: 'flats', name: 'Block of flats', cost: 26e6, income: 11000 },
-    { id: 'studio', name: 'Software studio', cost: 400e6, income: 70000 },
+    { id: 'papers', name: 'Paper round', plural: 'paper rounds', cost: 15, income: 0.2 },
+    { id: 'carwash', name: 'Car wash', plural: 'car washes', cost: 120, income: 1 },
+    { id: 'cart', name: 'Food cart', plural: 'food carts', cost: 1300, income: 8 },
+    { id: 'laundry', name: 'Laundrette', plural: 'laundrettes', cost: 14000, income: 50 },
+    { id: 'shop', name: 'Corner shop', plural: 'corner shops', cost: 160000, income: 300 },
+    { id: 'garage', name: 'Repair garage', plural: 'repair garages', cost: 2e6, income: 1800 },
+    { id: 'flats', name: 'Block of flats', plural: 'blocks of flats', cost: 26e6, income: 11000 },
+    { id: 'studio', name: 'Software studio', plural: 'software studios', cost: 400e6, income: 70000 },
   ];
 
+  function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
-    return { cash: 0, earned: 0, owned: {}, tap: 0, paid: 0, at: now || Date.now() };
+    return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
+      sharkAt: 0, offer: null, wager: null, offerAt: 0, stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
-  function debt(s) { return INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0); }
-  function payment(s) { return INSTALMENTS[s.paid] || 0; }
-  // Every payment adds 10% to all earnings; clearing the debt doubles them.
-  function bonus(s) { return (1 + 0.1 * s.paid) * (s.paid >= PAYMENTS ? 2 : 1); }
+  function scale(s) { return Math.pow(DEBT_GROWTH, s.run); }
+  function clear(s) { return s.debt <= 0; }
+  // Every repayment adds 10% to all earnings, being out of debt doubles them, reputation adds 10% a point.
+  function bonus(s) { return (1 + 0.1 * s.paid) * (clear(s) ? 2 : 1) * (1 + REP_BONUS * s.rep); }
   function doubles(n) { return MILESTONES.filter(function (m) { return n >= m; }).length; }
   function nextMilestone(n) { return MILESTONES.filter(function (m) { return n < m; })[0] || 0; }
   function businessIncome(s, b) { return owned(s, b.id) * b.income * Math.pow(2, doubles(owned(s, b.id))) * bonus(s); }
@@ -33,6 +40,7 @@
   // A tap also pays 2% of a second's income, so working stays worth it later on.
   function tapValue(s) { return Math.pow(2, s.tap) * bonus(s) + 0.02 * income(s); }
   function tapCost(s) { return TAP_COST * Math.pow(TAP_GROWTH, s.tap); }
+  function interest(s) { return clear(s) ? 0 : s.debt * RATE / 3600; } // a second
 
   function cost(b, have, n) { return Math.ceil(b.cost * Math.pow(GROWTH, have) * (Math.pow(GROWTH, n) - 1) / (GROWTH - 1)); }
   function maxBuy(b, have, cash) {
@@ -42,6 +50,7 @@
   }
   function find(id) { return BUSINESSES.filter(function (b) { return b.id === id; })[0]; }
 
+  function gain(s, amount) { s.cash += amount; s.earned += amount; s.runEarned += amount; }
   function buy(s, id, n) {
     var b = find(id), price = b && n > 0 ? cost(b, owned(s, id), n) : Infinity;
     if (price > s.cash) return false;
@@ -56,36 +65,171 @@
     s.tap++;
     return true;
   }
+  function tap(s) {
+    var v = tapValue(s);
+    gain(s, v);
+    s.stats.taps++;
+    s.stats.tapEarned += v;
+    return v;
+  }
+
+  // ---- the debt ----
+  // Takes `amount` off the debt; the last of it goes with the last stamp.
+  function cut(s, amount) {
+    s.debt -= amount;
+    if (s.debt < 0.5) { s.debt = 0; s.paid = PAYMENTS; }
+  }
+  // The next instalment; after the tenth, whatever interest and loans have left.
+  function payment(s) { return clear(s) ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
+  // What a press of the pay button would take now: a whole instalment, or any cash toward the rest. 0 = cannot pay.
+  function payable(s) {
+    var due = payment(s);
+    if (!due) return 0;
+    if (s.paid < PAYMENTS) return s.cash >= due ? due : 0;
+    return s.cash >= 1 ? Math.min(s.cash, due) : 0;
+  }
   function pay(s) {
-    if (s.paid >= PAYMENTS || s.cash < payment(s)) return false;
-    s.cash -= payment(s);
-    s.paid++;
+    var amount = payable(s);
+    if (!amount) return false;
+    s.cash -= amount;
+    if (s.paid < PAYMENTS) s.paid++;
+    cut(s, amount);
     return true;
   }
-  function gain(s, amount) { s.cash += amount; s.earned += amount; }
-  function tap(s) { var v = tapValue(s); gain(s, v); return v; }
-  // Moves the clock to `now` and pays what the businesses earned since; also covers time with the game closed.
-  function advance(s, now) {
+  // The loan shark: cash now, 130% of it on the debt.
+  function loanAmount(s) { return Math.max(500 * scale(s), Math.floor(900 * income(s))); }
+  function sharkWait(s, now) { return Math.max(0, Math.ceil((s.sharkAt - now) / 1000)); }
+  function borrow(s, now) {
+    if (clear(s) || sharkWait(s, now)) return false;
+    var amount = loanAmount(s);
+    s.cash += amount;
+    s.debt += amount * (1 + SHARK_FEE);
+    s.sharkAt = now + SHARK_WAIT * 1000;
+    s.stats.loans++;
+    return true;
+  }
+
+  // ---- the collector's wagers: a task against the clock, staked on the debt ----
+  function stakeFor(s) {
+    var mins = income(s) * 60;
+    return Math.ceil(clear(s) ? Math.max(10 * mins, 1000) : Math.min(Math.max(0.02 * s.debt, 5 * mins), 0.1 * s.debt));
+  }
+  // An offer names the task and the stake; its target and time are set from where you stand when you take it,
+  // so getting ready first and then accepting wins nothing.
+  function ownSecs(s, b, add) { // time to afford it with the businesses running and two taps a second, plus half again
+    return Math.ceil(Math.max(0, cost(b, owned(s, b.id), add) - s.cash) / (income(s) + 2 * tapValue(s)) * 1.5 / 30) * 30;
+  }
+  function terms(s, o) {
+    if (o.kind === 'own') {
+      var b = find(o.id), add = maxBuy(b, owned(s, o.id), s.cash) + 3; // three more than you could buy right now
+      return { target: owned(s, o.id) + add, secs: Math.min(600, Math.max(60, ownSecs(s, b, add))) };
+    }
+    if (o.kind === 'cash') return { target: Math.ceil(s.cash + (income(s) + tapValue(s)) * 120), secs: 120 };
+    return { target: Math.ceil(tapValue(s) * 120), secs: 60 };
+  }
+  function makeOffer(s, rnd) {
+    var stake = stakeFor(s), roll = rnd();
+    if (roll < 0.4) {
+      var top = -1;
+      BUSINESSES.forEach(function (b, i) { if (owned(s, b.id)) top = i; });
+      var b = BUSINESSES[Math.min(BUSINESSES.length - 1, Math.floor(rnd() * (top + 2)))];
+      if (ownSecs(s, b, maxBuy(b, owned(s, b.id), s.cash) + 3) <= 600) return { kind: 'own', id: b.id, stake: stake };
+    }
+    return { kind: roll < 0.7 ? 'cash' : 'tap', id: '', stake: stake };
+  }
+  function progress(s) {
+    var w = s.wager;
+    return !w ? 0 : w.kind === 'own' ? owned(s, w.id) : w.kind === 'cash' ? s.cash : s.stats.tapEarned - w.base;
+  }
+  function accept(s, now) {
+    if (!s.offer || s.wager) return false;
+    var t = terms(s, s.offer);
+    s.wager = { kind: s.offer.kind, id: s.offer.id, stake: s.offer.stake, target: t.target, secs: t.secs,
+      until: now + t.secs * 1000, base: s.stats.tapEarned };
+    s.offer = null;
+    return true;
+  }
+  function decline(s, now) {
+    if (!s.offer) return false;
+    s.offer = null;
+    s.offerAt = now + OFFER_WAIT * 1000;
+    return true;
+  }
+  // Ends a wager that was met or ran out, and puts a new offer on the table when it is time.
+  // Returns null, or { won: true/false, stake: what moved, debt: whether it moved on the debt or in cash }.
+  function settle(s, now, rnd) {
+    var w = s.wager, result = null;
+    if (w && (progress(s) >= w.target || now >= w.until)) {
+      var won = progress(s) >= w.target, onDebt = !clear(s), moved = w.stake;
+      if (won) { s.stats.won++; if (onDebt) { moved = Math.min(moved, s.debt); cut(s, moved); } else gain(s, moved); }
+      else { s.stats.lost++; if (onDebt) s.debt += moved; else { moved = Math.min(s.cash, moved); s.cash -= moved; } }
+      result = { won: won, stake: moved, debt: onDebt };
+      s.wager = null;
+      s.offerAt = now + OFFER_WAIT * 1000;
+    }
+    if (!s.wager && !s.offer && now >= s.offerAt) s.offer = makeOffer(s, rnd || Math.random);
+    return result;
+  }
+
+  // ---- selling up: a bigger venture, with reputation that lasts ----
+  function repGain(s) { return clear(s) ? Math.floor(Math.sqrt(s.runEarned / REP_UNIT)) : 0; }
+  function nextDebt(s) { return BASE_DEBT * scale(s) * DEBT_GROWTH; }
+  function sell(s, now) {
+    var got = repGain(s);
+    if (got < 1) return false;
+    s.rep += got;
+    s.run++;
+    s.cash = 0; s.runEarned = 0; s.owned = {}; s.tap = 0; s.paid = 0;
+    s.debt = BASE_DEBT * scale(s);
+    s.sharkAt = 0; s.offer = null; s.wager = null; s.offerAt = now + OFFER_WAIT * 1000;
+    return true;
+  }
+
+  // Moves the clock to `now`: pays what the businesses earned, charges interest, settles wagers. Also covers time with the game closed.
+  function advance(s, now, rnd) {
     var secs = Math.min(Math.max(0, (now - s.at) / 1000), AWAY_CAP);
-    var got = income(s) * secs;
+    var got = income(s) * secs, charged = clear(s) ? 0 : s.debt * (Math.exp(RATE * secs / 3600) - 1);
     gain(s, got);
+    s.debt += charged;
+    s.stats.interest += charged;
+    s.stats.secs += secs;
     s.at = now;
-    return { secs: secs, gain: got };
+    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd) };
   }
 
   function save(s) { return JSON.stringify(s); }
   // A save that is missing, broken or tampered into nonsense gives a fresh game instead of a broken one.
   function load(text, now) {
+    now = now || Date.now();
     var s = newState(now), d;
     try { d = JSON.parse(text); } catch (e) { return s; }
     if (!d || typeof d !== 'object') return s;
     var num = function (v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.min(v, max) : 0; };
     s.cash = num(d.cash, 1e300);
     s.earned = num(d.earned, 1e300);
+    s.runEarned = num(d.runEarned === undefined ? d.earned : d.runEarned, 1e300);
     s.tap = Math.floor(num(d.tap, 400));
     s.paid = Math.floor(num(d.paid, PAYMENTS));
+    s.run = Math.floor(num(d.run, 100));
+    s.rep = Math.floor(num(d.rep, 1e9));
     BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.owned && d.owned[b.id], 5000)); if (n) s.owned[b.id] = n; });
-    var at = num(d.at, now || Date.now());
+    // saves from before interest had no debt: it was the instalments still to pay
+    s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);
+    if (clear(s)) s.paid = PAYMENTS;
+    s.sharkAt = num(d.sharkAt, now + SHARK_WAIT * 1000);
+    s.offerAt = num(d.offerAt, now + OFFER_WAIT * 1000);
+    var deal = function (o, live) {
+      if (!o || typeof o !== 'object' || ['own', 'cash', 'tap'].indexOf(o.kind) < 0 || (o.kind === 'own' && !find(o.id))) return null;
+      var r = { kind: o.kind, id: o.kind === 'own' ? o.id : '', stake: num(o.stake, 1e300) };
+      if (!live) return r;
+      r.target = num(o.target, 1e300); r.secs = num(o.secs, 3600); r.until = num(o.until, now + 3600000); r.base = num(o.base, 1e300);
+      return r.target && r.secs ? r : null;
+    };
+    s.offer = deal(d.offer, false);
+    s.wager = deal(d.wager, true);
+    if (s.wager) s.offer = null;
+    Object.keys(s.stats).forEach(function (k) { s.stats[k] = num(d.stats && d.stats[k], 1e300); });
+    var at = num(d.at, now);
     if (at) s.at = at;
     return s;
   }
@@ -104,10 +248,12 @@
   }
 
   var api = {
-    DEBT: DEBT, PAYMENTS: PAYMENTS, payment: payment, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP,
-    newState: newState, owned: owned, debt: debt, bonus: bonus, nextMilestone: nextMilestone, businessIncome: businessIncome,
-    income: income, tapValue: tapValue, tapCost: tapCost, cost: cost, maxBuy: maxBuy, buy: buy, train: train, pay: pay,
-    tap: tap, advance: advance, save: save, load: load, money: money,
+    BASE_DEBT: BASE_DEBT, PAYMENTS: PAYMENTS, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP, SHARK_FEE: SHARK_FEE, REP_BONUS: REP_BONUS,
+    newState: newState, owned: owned, clear: clear, bonus: bonus, nextMilestone: nextMilestone, businessIncome: businessIncome,
+    income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
+    buy: buy, train: train, tap: tap, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
+    borrow: borrow, makeOffer: makeOffer, terms: terms, progress: progress, accept: accept, decline: decline, settle: settle,
+    repGain: repGain, nextDebt: nextDebt, sell: sell, advance: advance, save: save, load: load, money: money,
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Game = api;
 }(this));
