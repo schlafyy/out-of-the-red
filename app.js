@@ -7,6 +7,7 @@
   try { stored = localStorage.getItem(KEY); } catch (e) { /* private mode: play without saving */ }
   var s = G.load(stored, Date.now());
   var qty = '1';
+  var wasClear = G.clear(s);
 
   function persist() { try { localStorage.setItem(KEY, G.save(s)); } catch (e) { /* storage full or blocked */ } }
   // Writes only when the text changed, so the 60-a-second redraw costs nothing when numbers stand still.
@@ -31,7 +32,11 @@
     var r = { b: b, li: li, title: li.querySelector('h3'), sub: li.querySelector('.row-sub'), btn: li.querySelector('.buy'),
       n: li.querySelector('.buy-n'), cost: li.querySelector('.buy-cost'), amount: 0 };
     r.btn.addEventListener('click', function () {
-      if (b.id === 'train' ? G.train(s) : G.buy(s, b.id, r.amount)) { persist(); draw(); }
+      var next = b.id === 'train' ? 0 : G.nextMilestone(G.owned(s, b.id));
+      if (!(b.id === 'train' ? G.train(s) : G.buy(s, b.id, r.amount))) return;
+      if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
+      persist();
+      draw();
     });
     return r;
   });
@@ -45,13 +50,18 @@
 
   function task(w) {
     return w.kind === 'own' ? 'Own ' + w.target + ' ' + (w.target === 1 ? G.find(w.id).name.toLowerCase() : G.find(w.id).plural)
-      : w.kind === 'cash' ? 'Hold ' + G.money(w.target) + ' in cash at once' : 'Earn ' + G.money(w.target) + ' from shifts';
+      : w.kind === 'cash' ? 'Earn ' + G.money(w.target) + ' in total' : 'Earn ' + G.money(w.target) + ' from shifts alone';
   }
 
   // ---- drawn every frame ----
   function draw() {
     var now = Date.now(), rate = G.income(s), clear = G.clear(s);
-    put($('headline-label'), clear ? 'In the black' : 'You owe · growing ' + G.money(G.interest(s), true) + ' a second');
+    put($('headline-label'), clear ? 'In the black' : s.paid ? 'You owe · growing ' + G.money(G.interest(s), true) + ' a second' : 'You owe · no interest yet');
+    if (clear && !wasClear) {
+      $('headline').classList.add('pop');
+      note('You are out of the red. Everything you earn is now <b>doubled</b>.');
+    }
+    wasClear = clear;
     put($('headline'), clear ? G.money(s.cash) : G.money(-Math.ceil(s.debt)));
     $('headline').classList.toggle('clear', clear);
     put($('cash-label'), clear ? 'Earned in all' : 'Cash');
@@ -97,7 +107,8 @@
       put($('pay'), can ? 'Pay ' + G.money(Math.ceil(can)) : last ? 'Nothing to pay with' : 'Need ' + G.money(Math.ceil(due - s.cash)) + ' more');
       put($('pay-note'), clear ? 'Debt cleared. Everything you earn is doubled.'
         : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' of interest and loans is left; pay any amount toward it.'
-          : 'The debt grows 1% an hour. Each repayment adds 10% to everything you earn; clear it all and your earnings double.');
+          : s.paid ? 'The debt grows 1% an hour. Each repayment adds 10% to everything you earn. After the tenth, any interest and loans left over must be paid too; then your earnings double.'
+            : 'No interest yet: it starts at 1% an hour with your first repayment. Each repayment adds 10% to everything you earn.');
 
       var w = s.wager || (s.offer && Object.assign({}, s.offer, G.terms(s, s.offer))), stake = w ? G.money(w.stake) : '';
       show($('wager-buttons'), !!s.offer);
@@ -111,7 +122,7 @@
       } else if (s.offer) {
         put($('wager-text'), '“' + task(w) + ' within ' + clock(w.secs) + '. ' + (clear ? 'Do it and I pay you ' + stake + '. Miss it and you pay me the same.”'
           : 'Do it and I knock ' + stake + ' off what you owe. Miss it and I add ' + stake + '.”'));
-        put($('wager-note'), w.kind === 'tap' ? 'Only money from tapping Work counts.' : w.kind === 'cash' ? 'Spending makes it harder.' : '');
+        put($('wager-note'), w.kind === 'tap' ? 'Only money from tapping Work counts.' : w.kind === 'cash' ? 'Everything you earn counts, businesses and shifts.' : '');
       } else {
         put($('wager-text'), 'He will be back with another wager in ' + clock((s.offerAt - now) / 1000) + '.');
         put($('wager-note'), '');
@@ -158,7 +169,7 @@
   act('decline', function () { return G.decline(s, Date.now()); });
   act('borrow', function () { return G.borrow(s, Date.now()); });
   act('sell', function () {
-    if (!confirm('Sell every business and start again owing ' + G.money(G.nextDebt(s)) + '? You keep your reputation.')) return false;
+    if (!confirm('Sell up? You lose every business, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation.')) return false;
     var rep = G.repGain(s);
     if (!G.sell(s, Date.now())) return false;
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
@@ -169,6 +180,26 @@
     s = G.newState(Date.now());
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     $('note').hidden = true;
+  });
+  // Moving a game between the browser and the home-screen app, which do not share storage.
+  $('export').addEventListener('click', function () {
+    persist();
+    var code = btoa(G.save(s));
+    var done = function () { note('Save code copied. Open the game where you want it, go to Ledger and choose <b>Paste save code</b>.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, function () { prompt('Copy this save code:', code); });
+    else prompt('Copy this save code:', code);
+  });
+  act('import', function () {
+    var code = prompt('Paste the save code here. It replaces the game on this screen.');
+    if (!code) return false;
+    var text, d;
+    try { text = atob(code.trim()); d = JSON.parse(text); } catch (e) { d = null; }
+    // G.load would turn rubbish into a fresh game, so refuse anything that is not a save before it can wipe this one
+    if (!d || typeof d !== 'object' || typeof d.earned !== 'number' || typeof d.owned !== 'object') { alert('That is not a save code. Nothing was changed.'); return false; }
+    s = G.load(text, Date.now());
+    wasClear = G.clear(s);
+    stamps.forEach(function (li) { li.classList.remove('fresh'); });
+    note('Game moved here: <b>' + G.money(s.earned) + '</b> earned so far.');
   });
   $('qty').addEventListener('click', function (e) {
     var n = e.target.getAttribute('data-n');
@@ -208,6 +239,7 @@
         (r.interest >= 1 ? ' and the debt grew by <b>' + G.money(r.interest) + '</b>' : '') + '.' +
         (r.secs >= G.AWAY_CAP ? ' Only the first 8 hours count.' : ''));
     }
+    if (r.voided) parts.push('The collector called off your wager while you were away.');
     if (r.wager) {
       var m = '<b>' + G.money(r.wager.stake) + '</b>';
       parts.push(r.wager.won ? (r.wager.debt ? 'Wager won. The collector knocked ' + m + ' off your debt.' : 'Wager won. The collector paid you ' + m + '.')
@@ -218,6 +250,7 @@
     draw();
     requestAnimationFrame(frame);
   }
+  if (!s.earned) note('Tap <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.');
   setInterval(persist, 5000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
   window.addEventListener('pagehide', persist);

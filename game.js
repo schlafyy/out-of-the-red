@@ -4,7 +4,7 @@
   var INSTALMENTS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 250000, 362000];
   var PAYMENTS = INSTALMENTS.length, BASE_DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
   var DEBT_GROWTH = 5; // each new venture starts with five times the debt of the last
-  var RATE = 0.01; // interest: 1% of the debt an hour
+  var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
   var REP_BONUS = 0.1, REP_UNIT = 250000; // reputation from selling up: +10% each, sqrt(earned / 250,000) points
   var OFFER_WAIT = 60; // seconds between the collector's wagers
@@ -40,7 +40,9 @@
   // A tap also pays 2% of a second's income, so working stays worth it later on.
   function tapValue(s) { return Math.pow(2, s.tap) * bonus(s) + 0.02 * income(s); }
   function tapCost(s) { return TAP_COST * Math.pow(TAP_GROWTH, s.tap); }
-  function interest(s) { return clear(s) ? 0 : s.debt * RATE / 3600; } // a second
+  // No interest until the first repayment: a new player's debt does not climb before they can do anything about it.
+  function charging(s) { return !clear(s) && s.paid > 0; }
+  function interest(s) { return charging(s) ? s.debt * RATE / 3600 : 0; } // a second
 
   function cost(b, have, n) { return Math.ceil(b.cost * Math.pow(GROWTH, have) * (Math.pow(GROWTH, n) - 1) / (GROWTH - 1)); }
   function maxBuy(b, have, cash) {
@@ -77,7 +79,7 @@
   // Takes `amount` off the debt; the last of it goes with the last stamp.
   function cut(s, amount) {
     s.debt -= amount;
-    if (s.debt < 0.5) { s.debt = 0; s.paid = PAYMENTS; }
+    if (s.debt < 0.5) { s.debt = 0; s.paid = PAYMENTS; s.offer = null; } // a waiting offer was staked on a debt that is gone
   }
   // The next instalment; after the tenth, whatever interest and loans have left.
   function payment(s) { return clear(s) ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
@@ -124,8 +126,8 @@
       var b = find(o.id), add = maxBuy(b, owned(s, o.id), s.cash) + 3; // three more than you could buy right now
       return { target: owned(s, o.id) + add, secs: Math.min(600, Math.max(60, ownSecs(s, b, add))) };
     }
-    if (o.kind === 'cash') return { target: Math.ceil(s.cash + (income(s) + tapValue(s)) * 120), secs: 120 };
-    return { target: Math.ceil(tapValue(s) * 120), secs: 60 };
+    if (o.kind === 'cash') return { target: Math.ceil((income(s) + tapValue(s)) * 120), secs: 120 };
+    return { target: Math.ceil(tapValue(s) * 90), secs: 60 }; // a tap and a half a second
   }
   function makeOffer(s, rnd) {
     var stake = stakeFor(s), roll = rnd();
@@ -139,13 +141,14 @@
   }
   function progress(s) {
     var w = s.wager;
-    return !w ? 0 : w.kind === 'own' ? owned(s, w.id) : w.kind === 'cash' ? s.cash : s.stats.tapEarned - w.base;
+    // 'cash' counts everything earned since the wager was taken, so spending or borrowing during it changes nothing
+    return !w ? 0 : w.kind === 'own' ? owned(s, w.id) : (w.kind === 'cash' ? s.earned : s.stats.tapEarned) - w.base;
   }
   function accept(s, now) {
     if (!s.offer || s.wager) return false;
     var t = terms(s, s.offer);
     s.wager = { kind: s.offer.kind, id: s.offer.id, stake: s.offer.stake, target: t.target, secs: t.secs,
-      until: now + t.secs * 1000, base: s.stats.tapEarned };
+      until: now + t.secs * 1000, base: s.offer.kind === 'cash' ? s.earned : s.stats.tapEarned };
     s.offer = null;
     return true;
   }
@@ -188,13 +191,17 @@
   // Moves the clock to `now`: pays what the businesses earned, charges interest, settles wagers. Also covers time with the game closed.
   function advance(s, now, rnd) {
     var secs = Math.min(Math.max(0, (now - s.at) / 1000), AWAY_CAP);
-    var got = income(s) * secs, charged = clear(s) ? 0 : s.debt * (Math.exp(RATE * secs / 3600) - 1);
+    var away = secs >= 60, voided = false;
+    var got = income(s) * secs, charged = charging(s) ? s.debt * (Math.exp(RATE * secs / 3600) - 1) : 0;
+    if (away) charged = Math.min(charged, got); // time away never costs more than it earned
     gain(s, got);
     s.debt += charged;
     s.stats.interest += charged;
     s.stats.secs += secs;
     s.at = now;
-    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd) };
+    // a wager that ran out while the game was closed is called off, not lost
+    if (away && s.wager && now >= s.wager.until && progress(s) < s.wager.target) { s.wager = null; s.offerAt = now; voided = true; }
+    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided };
   }
 
   function save(s) { return JSON.stringify(s); }

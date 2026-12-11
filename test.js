@@ -35,18 +35,29 @@ near(G.income(s), 0.2);
 // ---- time: earnings and interest; a week away counts 8 hours; a clock set backwards counts nothing ----
 var r = G.advance(s, 11000);
 near(r.gain, 2);
-near(r.interest, 1000000 * (Math.exp(0.01 * 10 / 3600) - 1));
-near(G.interest(s), s.debt * 0.01 / 3600);
-var before = s.debt;
+assert.strictEqual(r.interest, 0, 'no interest before the first repayment');
+assert.strictEqual(G.interest(s), 0);
 r = G.advance(s, 11000 + 7 * 86400000);
 near(r.gain, 0.2 * G.AWAY_CAP);
-near(s.debt, before * Math.exp(0.08), 'eight hours of interest');
+assert.strictEqual(s.debt, 1000000);
+// after the first repayment it grows 1% an hour
+var g = G.newState(0); g.offerAt = 1e15; g.paid = 1; g.debt = 999000;
+near(G.interest(g), 999000 * 0.01 / 3600);
+near(G.advance(g, 10000).interest, 999000 * (Math.exp(0.01 * 10 / 3600) - 1));
+// away: charged in full when the businesses earned more than it, never more than they earned
+g.owned.papers = 10; g.debt = 999000;
+r = G.advance(g, 10000 + 8 * 3600000);
+near(r.gain, 4.4 * G.AWAY_CAP);
+near(r.interest, 999000 * (Math.exp(0.08) - 1));
+g.owned.papers = 1; g.debt = 999000;
+r = G.advance(g, g.at + 8 * 3600000);
+near(r.interest, r.gain, 'capped at what was earned');
 assert.strictEqual(G.advance(s, 5000).gain, 0);
 // the same hour charges the same whether it passes in one step or in 3600
 var a1 = G.newState(0), a2 = G.newState(0);
-a1.offerAt = a2.offerAt = 1e15;
-G.advance(a1, 3600000);
-for (i = 1; i <= 3600; i++) G.advance(a2, i * 1000);
+a1.offerAt = a2.offerAt = 1e15; a1.paid = a2.paid = 1;
+G.advance(a1, 50000);
+for (i = 1; i <= 50; i++) G.advance(a2, i * 1000);
 near(a1.debt, a2.debt, 'interest does not depend on frame rate');
 
 // ---- repayments ----
@@ -74,7 +85,9 @@ near(s.debt, 3000);
 assert.strictEqual(s.cash, 0);
 assert.strictEqual(G.pay(s), false);
 s.cash = 4000;
+s.offer = { kind: 'tap', id: '', stake: 60 };
 assert.strictEqual(G.pay(s), true);
+assert.strictEqual(s.offer, null, 'an offer staked on the old debt is withdrawn');
 assert.strictEqual(s.debt, 0);
 assert.strictEqual(s.cash, 1000);
 assert.strictEqual(G.clear(s), true);
@@ -105,10 +118,10 @@ assert.strictEqual(G.tapCost(t), 240);
 var c = G.newState(0);
 assert.strictEqual(G.settle(c, 0, seq([0.9])), null);
 assert.deepStrictEqual(c.offer, { kind: 'tap', id: '', stake: 20000 });
-assert.deepStrictEqual(G.terms(c, c.offer), { target: 120, secs: 60 });
+assert.deepStrictEqual(G.terms(c, c.offer), { target: 90, secs: 60 });
 assert.strictEqual(G.accept(c, 1000), true);
 assert.strictEqual(c.offer, null);
-for (i = 0; i < 119; i++) G.tap(c);
+for (i = 0; i < 89; i++) G.tap(c);
 assert.strictEqual(G.settle(c, 30000), null, 'not there yet, time left');
 G.tap(c);
 assert.deepStrictEqual(G.settle(c, 31000), { won: true, stake: 20000, debt: true });
@@ -121,6 +134,19 @@ assert.strictEqual(c.offer.kind, 'cash');
 G.accept(c, 91000);
 assert.deepStrictEqual(G.settle(c, 91000 + 120000, seq([0.9])), { won: false, stake: c.stats.lost && 19600, debt: true });
 assert.strictEqual(c.debt, 999600);
+// an "earn" wager counts what you earn after taking it, whatever you spend meanwhile
+c.offer = { kind: 'cash', id: '', stake: 100 }; c.wager = null;
+assert.deepStrictEqual(G.terms(c, c.offer), { target: 120, secs: 120 });
+G.accept(c, 5e6);
+for (i = 0; i < 120; i++) { G.tap(c); c.cash = 0; }
+assert.strictEqual(G.settle(c, 5e6 + 1000).won, true);
+// a wager that runs out while the game is closed is called off, not lost
+c.offer = { kind: 'tap', id: '', stake: 100 }; c.wager = null;
+G.accept(c, 6e6);
+var lostBefore = c.stats.lost, debtBefore = c.debt;
+c.at = 6e6;
+r = G.advance(c, 6e6 + 3600000);
+assert.deepStrictEqual([r.voided, r.wager, c.wager, c.stats.lost, c.debt], [true, null, null, lostBefore, debtBefore]);
 // "own" wagers name a business within reach and a target above what you have
 c.cash = 100; c.offer = null; c.offerAt = 0;
 G.settle(c, 1e7, seq([0.1, 0]));
