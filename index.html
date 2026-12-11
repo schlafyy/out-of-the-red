@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Out of the Red</title>
+<meta name="description" content="An idle game: start $1,000,000 in debt, work shifts, buy businesses and get out of the red.">
+<meta name="theme-color" content="#e0f3e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161d1a" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Out of the Red">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <p class="label" id="headline-label">You owe</p>
+  <p class="headline" id="headline">−$1,000,000</p>
+  <p class="figures"><span><span id="cash-label">Cash</span> <b id="cash">$0</b></span><span><b id="rate">$0</b> a second</span></p>
+</header>
+
+<main>
+  <p class="away" id="away" role="status" hidden></p>
+
+  <section class="payoff" aria-labelledby="payoff-title">
+    <h2 id="payoff-title">Repayments</h2>
+    <ol class="stamps" id="stamps" aria-label="Repayments made"></ol>
+    <button class="btn" id="pay" type="button"></button>
+    <p class="note" id="pay-note"></p>
+  </section>
+
+  <section aria-labelledby="list-title">
+    <div class="listhead">
+      <h2 id="list-title">Businesses</h2>
+      <div class="qty" id="qty" role="group" aria-label="How many to buy at once">
+        <button type="button" data-n="1" aria-pressed="true">1</button>
+        <button type="button" data-n="10" aria-pressed="false">10</button>
+        <button type="button" data-n="max" aria-pressed="false">Max</button>
+      </div>
+    </div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <p class="foot"><button class="quiet" id="reset" type="button">Start over</button></p>
+</main>
+
+<div class="workbar">
+  <div class="floaters" id="floaters" aria-hidden="true"></div>
+  <button class="work" id="work" type="button"><span class="work-title">Work a shift</span><span class="work-pay" id="work-pay">+$1 a tap</span></button>
+</div>
+
+<script src="game.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

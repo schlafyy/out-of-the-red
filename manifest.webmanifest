@@ -1,0 +1,14 @@
+{
+  "name": "Out of the Red",
+  "short_name": "Out of the Red",
+  "description": "Start $1,000,000 in debt, work shifts, buy businesses and get out of the red.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e0f3e3",
+  "theme_color": "#e0f3e3",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
