@@ -141,7 +141,7 @@ section + section { margin-top: 30px; }
 
 /* Sections: Businesses, Debt, Ledger. */
 .tabs { display: flex; margin-top: 12px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-.tabs button { flex: 1; min-height: 40px; border: 0; background: none; font-weight: 700; color: var(--ink-soft); }
+.tabs button { flex: 1 1 auto; min-height: 40px; padding: 0 10px; border: 0; background: none; font-size: 15px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
 .tabs button + button { border-left: 1px solid var(--rule); }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--on-ink); }
 /* something to decide in that section: a red ink dot after the name */
