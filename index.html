@@ -16,18 +16,23 @@
 </head>
 <body>
 <header class="top">
-  <p class="label" id="headline-label">You owe</p>
   <p class="headline" id="headline">−$1,000,000</p>
+  <p class="caption" id="headline-label">You owe this</p>
   <p class="figures"><span><span id="cash-label">Cash</span> <b id="cash">$0</b></span><span><b id="rate">$0</b> a second</span></p>
+  <div class="strip" id="strip">
+    <p><span id="strip-text"></span><b id="strip-value"></b></p>
+    <div class="meter"><i id="strip-bar"></i></div>
+  </div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Sections">
     <button type="button" role="tab" id="t-books" aria-controls="p-books" aria-selected="true">Businesses</button>
     <button type="button" role="tab" id="t-debt" aria-controls="p-debt" aria-selected="false">Debt</button>
     <button type="button" role="tab" id="t-ledger" aria-controls="p-ledger" aria-selected="false">Ledger</button>
   </div>
+  <p class="away" id="note" role="status" hidden></p>
+  <p class="paidfull" id="paidfull" aria-hidden="true" hidden>Paid in full</p>
 </header>
 
 <main>
-  <p class="away" id="note" role="status" hidden></p>
 
   <div id="p-books" role="tabpanel" aria-labelledby="t-books">
     <div class="listhead">
@@ -45,7 +50,7 @@
     <section aria-labelledby="payoff-title">
       <h2 id="payoff-title">Repayments</h2>
       <ol class="stamps" id="stamps" aria-label="Repayments made"></ol>
-      <button class="btn" id="pay" type="button"></button>
+      <button class="btn" id="pay" type="button"><span id="pay-label"></span><span class="btn-sub" id="pay-sub"></span></button>
       <p class="note" id="pay-note"></p>
     </section>
 
@@ -68,14 +73,14 @@
   </div>
 
   <div id="p-ledger" role="tabpanel" aria-labelledby="t-ledger" hidden>
-    <section aria-labelledby="stats-title">
-      <h2 id="stats-title">The books so far</h2>
-      <dl class="stats" id="stats"></dl>
-    </section>
     <section id="sellup" aria-labelledby="sell-title">
       <h2 id="sell-title">Sell up</h2>
       <p class="say" id="sell-text"></p>
       <button class="btn ink" id="sell" type="button"></button>
+    </section>
+    <section aria-labelledby="stats-title">
+      <h2 id="stats-title">The books so far</h2>
+      <dl class="stats" id="stats"></dl>
     </section>
     <section aria-labelledby="move-title">
       <h2 id="move-title">Move your game</h2>

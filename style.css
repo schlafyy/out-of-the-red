@@ -167,3 +167,49 @@ section + section { margin-top: 30px; }
 .headline.pop { animation: pop 0.7s var(--out); transform-origin: left center; }
 @keyframes pop { from { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .row .count, .headline.pop { animation: none; } }
+
+/* ---- review pass ---- */
+:root { --paper-3: oklch(84% 0.055 150); }
+@media (prefers-color-scheme: dark) { :root { --paper-3: oklch(33% 0.035 165); } }
+
+/* Header: the figure, what it is in a plain sentence, then the next thing to reach. */
+.caption { margin-top: 4px; font-size: 14px; color: var(--ink-soft); }
+.figures span { white-space: nowrap; }
+.strip { margin-top: 10px; }
+.strip p { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; color: var(--ink-soft); }
+.strip b { font: 700 18px/1 var(--display); color: var(--ink); }
+.strip .meter { height: 8px; margin-top: 5px; }
+.strip.hurry b { color: var(--red); }
+.top .away { margin: 10px 0 0; border-width: 2px; }
+.away.won { border-color: var(--black); }
+.away.lost { border-color: var(--red); }
+.paidfull {
+  position: absolute; right: var(--edge); top: calc(env(safe-area-inset-top) + 56px); /* beside the caption, clear of the figure */
+  padding: 6px 12px; border: 3px solid var(--black); border-radius: 6px; color: var(--black); background: var(--paper);
+  font: 700 18px/1 var(--display); text-transform: uppercase; letter-spacing: 0.04em;
+  transform: rotate(-6deg); animation: stamp 0.5s var(--out);
+}
+.headline.pop { transform-origin: left bottom; }
+@keyframes pop { from { transform: scale(1.15); } }
+.clear .tabs button.alert:not([aria-selected="true"])::after { background: var(--black); }
+
+/* Repayments: two rows of five, each box says what it costs until it is stamped. */
+.stamps { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.stamps li { aspect-ratio: auto; height: 44px; display: grid; place-items: center; font: 700 13px/1 var(--sans); color: var(--ink-soft); }
+.stamps li.next { border: 2px solid var(--ink); color: var(--ink); }
+.stamps li.paid { font-size: 14px; }
+
+/* A button you cannot afford yet fills up as the cash comes in. */
+.buy:disabled, .btn:disabled { background: linear-gradient(to right, var(--paper-3) var(--p, 0%), var(--paper-2) var(--p, 0%)); color: var(--ink); }
+.btn-sub { font: 400 14px/1 var(--sans); }
+.qty button { min-height: 44px; }
+.pair .btn { white-space: nowrap; padding: 14px 8px; font-size: 17px; }
+
+/* Work: a ledger has no raised keys; the button inks in when pressed. */
+.workbar { padding-top: 0; background: var(--paper); border-top: 3px double var(--rule); }
+.floaters { height: 30px; }
+@keyframes rise { to { transform: translateY(-26px); opacity: 0; } }
+.work { box-shadow: none; }
+.work.down { transform: translateY(2px); box-shadow: none; background: var(--ink); color: var(--on-ink); }
+.work.down .work-pay { color: var(--on-ink); }
+main { padding-bottom: calc(env(safe-area-inset-bottom) + 160px); }

@@ -5,8 +5,9 @@ var FILES = ['./', 'index.html', 'style.css', 'game.js', 'app.js', 'manifest.web
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(function (r) {
+  if (e.request.method !== 'GET' || e.request.url.indexOf(self.location.origin) !== 0) return;
+  // no-cache: ask the server every time instead of trusting the browser's ten-minute copy
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(function (r) {
     if (r.ok) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
     return r;
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }); }));

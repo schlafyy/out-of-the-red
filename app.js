@@ -8,6 +8,7 @@
   var s = G.load(stored, Date.now());
   var qty = '1';
   var wasClear = G.clear(s);
+  var hint = false, ledgerSeen = false, noteTimer;
 
   function persist() { try { localStorage.setItem(KEY, G.save(s)); } catch (e) { /* storage full or blocked */ } }
   // Writes only when the text changed, so the 60-a-second redraw costs nothing when numbers stand still.
@@ -18,7 +19,16 @@
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
   function clock(secs) { secs = Math.max(0, Math.ceil(secs)); return Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2); }
-  function note(html) { $('note').innerHTML = html; $('note').hidden = false; }
+  // One message at a time under the header: kind is '', 'won' or 'lost'. It leaves on its own or when tapped.
+  function note(html, kind, secs) {
+    $('note').innerHTML = html;
+    $('note').className = 'away ' + (kind || '');
+    $('note').hidden = false;
+    hint = false;
+    clearTimeout(noteTimer);
+    if (secs !== 0) noteTimer = setTimeout(function () { $('note').hidden = true; }, (secs || 7) * 1000);
+  }
+  function compact(n) { return '$' + (n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : +(n / 1e3).toFixed(1) + 'K'); }
 
   // ---- built once ----
   var stamps = [];
@@ -34,6 +44,7 @@
     r.btn.addEventListener('click', function () {
       var next = b.id === 'train' ? 0 : G.nextMilestone(G.owned(s, b.id));
       if (!(b.id === 'train' ? G.train(s) : G.buy(s, b.id, r.amount))) return;
+      if (hint) $('note').hidden = true; // the first-run hint has done its job
       if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
       persist();
       draw();
@@ -56,21 +67,39 @@
   // ---- drawn every frame ----
   function draw() {
     var now = Date.now(), rate = G.income(s), clear = G.clear(s);
-    put($('headline-label'), clear ? 'In the black' : s.paid ? 'You owe · growing ' + G.money(G.interest(s), true) + ' a second' : 'You owe · no interest yet');
+    put($('headline-label'), clear ? 'In the black' : s.paid ? 'You owe this, and it grows ' + G.money(G.interest(s), true) + ' a second' : 'You owe this. No interest until your first repayment.');
     if (clear && !wasClear) {
       $('headline').classList.add('pop');
-      note('You are out of the red. Everything you earn is now <b>doubled</b>.');
+      $('paidfull').hidden = false;
+      setTimeout(function () { $('paidfull').hidden = true; }, 4000);
+      note('You are out of the red. Everything you earn is now <b>doubled</b>.', 'won', 10);
+    }
+    document.body.classList.toggle('clear', clear);
+    // the strip under the figures: a running wager if there is one, otherwise the next repayment
+    var sw = s.wager, due0 = G.payment(s);
+    show($('strip'), !!(sw || due0));
+    if (sw) {
+      var left = (sw.until - now) / 1000;
+      put($('strip-text'), task(sw));
+      put($('strip-value'), clock(left));
+      $('strip-bar').style.width = Math.min(100, 100 * G.progress(s) / sw.target) + '%';
+      $('strip').classList.toggle('hurry', left < 15);
+    } else if (due0) {
+      put($('strip-text'), s.paid < G.PAYMENTS ? 'Next repayment' : 'Interest and loans left');
+      put($('strip-value'), G.money(Math.ceil(due0)));
+      $('strip-bar').style.width = Math.min(100, 100 * s.cash / due0) + '%';
+      $('strip').classList.remove('hurry');
     }
     wasClear = clear;
     put($('headline'), clear ? G.money(s.cash) : G.money(-Math.ceil(s.debt)));
     $('headline').classList.toggle('clear', clear);
-    put($('cash-label'), clear ? 'Earned in all' : 'Cash');
+    put($('cash-label'), clear ? 'Earned' : 'Cash');
     put($('cash'), G.money(clear ? s.earned : s.cash));
     put($('rate'), G.money(rate, true));
     put($('work-pay'), '+' + G.money(G.tapValue(s), true) + ' a tap');
     // the Debt tab asks for attention when there is something to decide there
     $('t-debt').classList.toggle('alert', !!(G.payable(s) || s.offer));
-    $('t-ledger').classList.toggle('alert', G.repGain(s) >= 1);
+    $('t-ledger').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
 
     if (!$('p-books').hidden) {
       var top = -1; // the last business owned; the next two are shown as what to aim for
@@ -96,15 +125,23 @@
         put(r.n, 'Buy ' + r.amount);
         put(r.cost, G.money(G.cost(b, have, r.amount)));
         r.btn.disabled = most < r.amount;
+        var fill = Math.floor(Math.min(100, 100 * s.cash / G.cost(b, have, r.amount)));
+        if (r.fill !== fill) { r.fill = fill; r.btn.style.setProperty('--p', fill + '%'); }
       });
     }
 
     if (!$('p-debt').hidden) {
-      stamps.forEach(function (li, i) { li.classList.toggle('paid', i < s.paid); });
+      stamps.forEach(function (li, i) {
+        li.classList.toggle('paid', i < s.paid);
+        li.classList.toggle('next', i === s.paid);
+        put(li, i < s.paid ? '' : compact(G.instalment(s, i)));
+      });
       var due = G.payment(s), can = G.payable(s), last = s.paid >= G.PAYMENTS;
       show($('pay'), !clear);
       $('pay').disabled = !can;
-      put($('pay'), can ? 'Pay ' + G.money(Math.ceil(can)) : last ? 'Nothing to pay with' : 'Need ' + G.money(Math.ceil(due - s.cash)) + ' more');
+      put($('pay-label'), 'Pay ' + G.money(Math.ceil(can || due)));
+      put($('pay-sub'), can ? (can < due ? 'part of ' + G.money(Math.ceil(due)) : '') : 'you have ' + G.money(s.cash));
+      $('pay').style.setProperty('--p', Math.floor(Math.min(100, 100 * s.cash / (due || 1))) + '%');
       put($('pay-note'), clear ? 'Debt cleared. Everything you earn is doubled.'
         : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' of interest and loans is left; pay any amount toward it.'
           : s.paid ? 'The debt grows 1% an hour. Each repayment adds 10% to everything you earn. After the tenth, any interest and loans left over must be paid too; then your earnings double.'
@@ -158,6 +195,7 @@
       $(t.getAttribute('aria-controls')).hidden = t !== e.target;
     });
     window.scrollTo(0, 0);
+    if (id === 'p-ledger') ledgerSeen = true;
     draw();
   });
   act('pay', function () {
@@ -173,6 +211,7 @@
     var rep = G.repGain(s);
     if (!G.sell(s, Date.now())) return false;
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
+    ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
   });
   act('reset', function () {
@@ -214,10 +253,10 @@
   function shift(x) {
     var v = G.tap(s), f = document.createElement('span');
     f.textContent = '+' + G.money(v, true);
-    f.style.left = Math.max(0, Math.min(x - 20, work.offsetWidth - 70)) + 'px';
+    f.style.left = Math.max(0, Math.min(x - 20 + Math.random() * 70 - 35, work.offsetWidth - 70)) + 'px';
     f.addEventListener('animationend', function () { f.remove(); });
     var box = $('floaters');
-    if (box.children.length < 24) box.appendChild(f);
+    if (box.children.length < 8) box.appendChild(f);
     draw();
   }
   // pointerdown, not click: every finger counts and there is no wait for the finger to lift.
@@ -242,19 +281,42 @@
     if (r.voided) parts.push('The collector called off your wager while you were away.');
     if (r.wager) {
       var m = '<b>' + G.money(r.wager.stake) + '</b>';
+      var kind = r.wager.won ? 'won' : 'lost';
       parts.push(r.wager.won ? (r.wager.debt ? 'Wager won. The collector knocked ' + m + ' off your debt.' : 'Wager won. The collector paid you ' + m + '.')
         : (r.wager.debt ? 'Wager lost. The collector added ' + m + ' to your debt.' : 'Wager lost. You paid the collector ' + m + '.'));
       persist();
     }
-    if (parts.length) note(parts.join(' '));
+    if (parts.length) note(parts.join(' '), r.wager ? kind : '', r.secs >= 60 ? 15 : 0 || 8);
     draw();
     requestAnimationFrame(frame);
   }
-  if (!s.earned) note('Tap <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.');
+  if (!s.earned) { note('Tap <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.', '', 0); hint = true; }
   setInterval(persist, 5000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
   window.addEventListener('pagehide', persist);
   frame();
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  // Updates. A home-screen app is resumed, not reloaded, so it would run old code for days. Each time it comes
+  // back to the front it compares the game's files with the ones it started from, and reloads if they changed.
+  var started = null;
+  function fingerprint() {
+    return Promise.all(['index.html', 'style.css', 'game.js', 'app.js'].map(function (f) {
+      return fetch(f, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(f); return r.text(); });
+    })).then(function (texts) {
+      var all = texts.join(''), h = 5381;
+      for (var i = 0; i < all.length; i++) h = (h * 33 + all.charCodeAt(i)) | 0;
+      return all.length + ':' + h;
+    });
+  }
+  if (location.protocol === 'https:') {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+    fingerprint().then(function (v) { started = v; }, function () { /* offline: check next time */ });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      fingerprint().then(function (v) {
+        if (!started) { started = v; return; }
+        if (v !== started) { persist(); location.reload(); }
+      }, function () { /* offline: keep playing */ });
+    });
+  }
 }());

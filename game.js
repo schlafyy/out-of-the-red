@@ -82,6 +82,7 @@
     if (s.debt < 0.5) { s.debt = 0; s.paid = PAYMENTS; s.offer = null; } // a waiting offer was staked on a debt that is gone
   }
   // The next instalment; after the tenth, whatever interest and loans have left.
+  function instalment(s, i) { return INSTALMENTS[i] * scale(s); }
   function payment(s) { return clear(s) ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
   // What a press of the pay button would take now: a whole instalment, or any cash toward the rest. 0 = cannot pay.
   function payable(s) {
@@ -114,7 +115,8 @@
   // ---- the collector's wagers: a task against the clock, staked on the debt ----
   function stakeFor(s) {
     var mins = income(s) * 60;
-    return Math.ceil(clear(s) ? Math.max(10 * mins, 1000) : Math.min(Math.max(0.02 * s.debt, 5 * mins), 0.1 * s.debt));
+    // out of debt the stake is cash, and never more than you hold: a loss can then always be paid in full
+    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(10 * mins, 1000), s.cash)) : Math.min(Math.max(0.02 * s.debt, 5 * mins), 0.1 * s.debt));
   }
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
   // so getting ready first and then accepting wins nothing.
@@ -258,7 +260,7 @@
     BASE_DEBT: BASE_DEBT, PAYMENTS: PAYMENTS, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP, SHARK_FEE: SHARK_FEE, REP_BONUS: REP_BONUS,
     newState: newState, owned: owned, clear: clear, bonus: bonus, nextMilestone: nextMilestone, businessIncome: businessIncome,
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
-    buy: buy, train: train, tap: tap, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
+    buy: buy, train: train, tap: tap, instalment: instalment, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
     borrow: borrow, makeOffer: makeOffer, terms: terms, progress: progress, accept: accept, decline: decline, settle: settle,
     repGain: repGain, nextDebt: nextDebt, sell: sell, advance: advance, save: save, load: load, money: money,
   };

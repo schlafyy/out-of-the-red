@@ -181,6 +181,11 @@ assert.strictEqual(G.nextDebt(v), 5000000);
 assert.strictEqual(G.sell(v, 0), true);
 assert.deepStrictEqual([v.rep, v.run, v.debt, v.cash, v.paid, v.tap, v.owned, v.earned], [4, 1, 5000000, 0, 0, 0, {}, 4e6]);
 assert.strictEqual(G.payment(v), 5000, 'instalments grow with the debt');
+assert.strictEqual(G.instalment(v, 9), 1810000);
+// out of debt a wager never stakes more than the cash you hold
+var rich = G.newState(0); rich.debt = 0; rich.paid = 10; rich.owned.studio = 50; rich.cash = 12345;
+G.settle(rich, 0, seq([0.9]));
+assert.strictEqual(rich.offer.stake, 12345);
 assert.strictEqual(G.loanAmount(v), 2500);
 near(G.tapValue(v), 1.4, 'reputation pays 10% a point');
 
