@@ -116,7 +116,8 @@
     return true;
   }
   // The loan shark: cash now, 130% of it on the debt.
-  function loanAmount(s) { return Math.max(500 * scale(s), Math.floor(900 * income(s))); }
+  // Five minutes of income (it was fifteen: one loan could more than double the debt and dwarf the ten instalments).
+  function loanAmount(s) { return Math.max(500 * scale(s), Math.floor(300 * income(s))); }
   function sharkWait(s, now) { return Math.max(0, Math.ceil((s.sharkAt - now) / 1000)); }
   function borrow(s, now) {
     if (clear(s) || sharkWait(s, now)) return false;
