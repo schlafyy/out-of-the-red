@@ -153,7 +153,15 @@ G.settle(c, 1e7, seq([0.1, 0]));
 assert.deepStrictEqual([c.offer.kind, c.offer.id], ['own', 'papers']);
 var can = G.maxBuy(papers, G.owned(c, 'papers'), c.cash);
 assert(can >= 1);
-assert.strictEqual(G.terms(c, c.offer).target, G.owned(c, 'papers') + can + 3, 'more than you can buy right now');
+var budget = c.cash + (G.income(c) + 1.5 * G.tapValue(c)) * 96;
+assert.deepStrictEqual(G.terms(c, c.offer), { target: G.owned(c, 'papers') + G.maxBuy(papers, G.owned(c, 'papers'), budget), secs: 120 });
+assert(G.terms(c, c.offer).target > G.owned(c, 'papers') + can, 'more than you can buy right now');
+// late in the game a cheap business is not a free win: the target grows with what you earn
+var late = G.newState(0); late.owned = { papers: 38, carwash: 11, cart: 15, laundry: 10, shop: 3 }; late.tap = 5; late.paid = 10; late.debt = 0; late.cash = 534400;
+var lt = G.terms(late, { kind: 'own', id: 'carwash', stake: 1 });
+assert(G.cost(G.find('carwash'), 11, lt.target - 11) > late.cash + G.income(late) * 60, 'cannot be met from cash and a minute of income');
+late.offer = null; G.settle(late, 0, seq([0.9]));
+assert.strictEqual(late.offer.stake, Math.ceil(G.income(late) * 60), 'a minute of income at stake');
 // buying first and accepting after does not win: the target moves with you
 G.buy(c, 'papers', can);
 G.accept(c, 1e7);

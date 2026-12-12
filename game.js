@@ -132,18 +132,19 @@
   // ---- the collector's wagers: a task against the clock, staked on the debt ----
   function stakeFor(s) {
     var mins = income(s) * 60;
-    // out of debt the stake is cash, and never more than you hold: a loss can then always be paid in full
-    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(10 * mins, 1000), s.cash)) : 0.01 * s.debt); // in debt: 1% of it, so a keen player trims the debt without erasing it
+    // out of debt the stake is a minute of income in cash, and never more than you hold: a loss can always be paid in full
+    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(mins, 1000), s.cash)) : 0.01 * s.debt); // in debt: 1% of it, so a keen player trims the debt without erasing it
   }
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
   // so getting ready first and then accepting wins nothing.
-  function ownSecs(s, b, add) { // time to afford it with the businesses running and two taps a second, plus half again
-    return Math.ceil(Math.max(0, cost(b, owned(s, b.id), add) - s.cash) / (income(s) + 2 * tapValue(s)) * 1.5 / 30) * 30;
-  }
+  var OWN_SECS = 120;
+  // What you could spend on one business in the two minutes: your cash plus most of what the businesses and
+  // steady tapping (1.5 a second) bring in. The wager is to put all of that into it.
+  function ownBudget(s) { return s.cash + (income(s) + 1.5 * tapValue(s)) * OWN_SECS * 0.8; }
   function terms(s, o) {
     if (o.kind === 'own') {
-      var b = find(o.id), add = maxBuy(b, owned(s, o.id), s.cash) + 3; // three more than you could buy right now
-      return { target: owned(s, o.id) + add, secs: Math.min(600, Math.max(60, ownSecs(s, b, add))) };
+      var b = find(o.id), have = owned(s, o.id);
+      return { target: have + Math.max(maxBuy(b, have, ownBudget(s)), maxBuy(b, have, s.cash) + 1), secs: OWN_SECS };
     }
     if (o.kind === 'cash') return { target: Math.ceil((income(s) + 1.5 * tapValue(s)) * 120), secs: 120 };
     return { target: Math.ceil(tapValue(s) * 90), secs: 60 }; // a tap and a half a second
@@ -154,7 +155,7 @@
       var top = -1;
       BUSINESSES.forEach(function (b, i) { if (owned(s, b.id)) top = i; });
       var b = BUSINESSES[Math.min(BUSINESSES.length - 1, Math.floor(rnd() * (top + 2)))];
-      if (ownSecs(s, b, maxBuy(b, owned(s, b.id), s.cash) + 3) <= 600) return { kind: 'own', id: b.id, stake: stake };
+      if (maxBuy(b, owned(s, b.id), ownBudget(s)) >= 1) return { kind: 'own', id: b.id, stake: stake }; // within reach at all
     }
     return { kind: roll < 0.7 ? 'cash' : 'tap', id: '', stake: stake };
   }
