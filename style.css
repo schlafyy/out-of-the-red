@@ -226,3 +226,8 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 160px); }
 .journal b { flex: none; font: 700 17px/1.2 var(--display); color: var(--black); }
 .journal b.bad { color: var(--red); }
 .journal .none { color: var(--ink-soft); }
+
+/* Ink drawings beside each line. */
+.row-icon { flex: none; width: 34px; height: 34px; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.row-icon .w { fill: var(--paper); }
+.row { gap: 10px; }

@@ -33,13 +33,61 @@
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function compact(n) { return '$' + (n >= 1e6 ? +(n / 1e6).toFixed(2) + 'M' : +(n / 1e3).toFixed(1) + 'K'); }
 
+
+  // ---- sound: made in the browser, no audio files. Off with the switch in Ledger. ----
+  var audio = null, muted = false;
+  try { muted = localStorage.getItem(KEY + '.mute') === '1'; } catch (e) { /* no storage: sound stays on */ }
+  // one voice: a tone that fades out; `to` slides the pitch
+  function tone(freq, at, dur, vol, type, to) {
+    var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audio.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  var SOUNDS = {
+    tap: function () { tone(520, 0, 0.05, 0.07, 'triangle', 360); },
+    buy: function () { tone(1320, 0, 0.07, 0.09, 'triangle'); tone(1760, 0.07, 0.12, 0.09, 'triangle'); },          // a till
+    double: function () { tone(1320, 0, 0.07, 0.09, 'triangle'); tone(1760, 0.07, 0.09, 0.09, 'triangle'); tone(2640, 0.16, 0.22, 0.08, 'triangle'); },
+    pay: function () { tone(150, 0, 0.16, 0.5, 'sine', 50); tone(90, 0.01, 0.2, 0.35, 'square', 45); },               // a rubber stamp coming down
+    borrow: function () { tone(440, 0, 0.1, 0.1, 'triangle'); tone(330, 0.1, 0.18, 0.1, 'triangle'); },
+    won: function () { tone(660, 0, 0.1, 0.1, 'triangle'); tone(880, 0.1, 0.1, 0.1, 'triangle'); tone(1100, 0.2, 0.25, 0.1, 'triangle'); },
+    lost: function () { tone(330, 0, 0.18, 0.12, 'triangle'); tone(247, 0.18, 0.35, 0.12, 'triangle'); },
+    clear: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.13, i === 3 ? 0.7 : 0.16, 0.12, 'triangle'); }); },
+  };
+  function play(name) {
+    if (muted) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!audio && AC) audio = new AC();
+      if (!audio) return;
+      if (audio.state === 'suspended') audio.resume(); // phones only allow sound after a touch
+      SOUNDS[name]();
+    } catch (e) { /* no sound is fine */ }
+  }
+
+  // ---- a small ink drawing for each line of the ledger ----
+  var ICONS = {
+    train: '<circle cx="16" cy="18" r="9"/><path d="M16 18v-5M13 4h6M16 4v5M23 10l1.5-1.5"/>',
+    papers: '<path d="M6 7h15v17a3 3 0 0 0 3 3H9a3 3 0 0 1-3-3z"/><path d="M21 12h5v12a3 3 0 0 1-2 2.8"/><path d="M10 12h7M10 16h7M10 20h4"/>',
+    carwash: '<path d="M4 22v-4.5l2.5-1 2.5-5.5h12l3.5 5.5 3 1V22z"/><path d="M9 16.500h13"/><circle class="w" cx="10" cy="22.5" r="2.5"/><circle class="w" cx="22" cy="22.5" r="2.5"/><path d="M11 4.500v2M16 3.500v3M21 4.500v2"/>',
+    cart: '<path d="M5 12l3-6h16l3 6z"/><path d="M7 12v10h18V12M7 17h18"/><circle class="w" cx="11" cy="25" r="2.5"/><circle class="w" cx="21" cy="25" r="2.5"/>',
+    laundry: '<rect x="7" y="4" width="18" height="24" rx="2"/><circle cx="16" cy="18" r="5.5"/><path d="M10 8h4M20 8h2M12.5 18.500c1.2-1 2.3-1 3.5 0s2.3 1 3.5 0"/>',
+    shop: '<path d="M5 13l2-7h18l2 7"/><path d="M5 13a2.750 2.750 0 0 0 5.5 0 2.750 2.750 0 0 0 5.5 0 2.750 2.750 0 0 0 5.5 0 2.750 2.750 0 0 0 5.5 0"/><path d="M7 16.500V27h18V16.500M13 27v-6.500h6V27"/>',
+    garage: '<path d="M4 14l12-8 12 8"/><path d="M7 12.500V27h18V12.500M11 27v-9h10v9M11 21h10M11 24h10"/>',
+    flats: '<path d="M9 28V5h14v23M5 28h22"/><path d="M13 9h2M17 9h2M13 13h2M17 13h2M13 17h2M17 17h2M13 21h2M17 21h2M14.5 28v-3h3v3"/>',
+    studio: '<rect x="4" y="6" width="24" height="16" rx="2"/><path d="M12 27h8M16 22v5M13 11l-3 3 3 3M19 11l3 3-3 3"/>',
+  };
   // ---- built once ----
   var stamps = [];
   for (var i = 0; i < G.PAYMENTS; i++) stamps.push($('stamps').appendChild(document.createElement('li')));
   var rows = [{ id: 'train', name: 'Training' }].concat(G.BUSINESSES).map(function (b) {
     var li = document.createElement('li');
     li.className = 'row';
-    li.innerHTML = '<div class="row-main"><h3></h3><p class="row-sub"></p></div>' +
+    li.innerHTML = '<svg class="row-icon" viewBox="0 0 32 32" aria-hidden="true">' + ICONS[b.id] + '</svg><div class="row-main"><h3></h3><p class="row-sub"></p></div>' +
       '<button class="buy" type="button"><span class="buy-n"></span><span class="buy-cost"></span></button>';
     $('list').appendChild(li);
     var r = { b: b, li: li, title: li.querySelector('h3'), sub: li.querySelector('.row-sub'), btn: li.querySelector('.buy'),
@@ -55,6 +103,7 @@
       up.addEventListener('animationend', function () { up.remove(); });
       li.appendChild(up);
       if (hint) $('note').hidden = true; // the first-run hint has done its job
+      play(next && G.owned(s, b.id) >= next ? 'double' : 'buy');
       if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
       persist();
       draw();
@@ -93,6 +142,7 @@
     if (clear && !wasClear) {
       $('headline').classList.add('pop');
       $('paidfull').hidden = false;
+      play('clear');
       setTimeout(function () { $('paidfull').hidden = true; }, 4000);
       note('You are out of the red. Everything you earn is now <b>doubled</b>.', 'won', 10);
     }
@@ -233,11 +283,20 @@
   act('pay', function () {
     var before = s.paid;
     if (!G.pay(s)) return false;
+    play('pay');
     if (s.paid > before) for (var i = before; i < s.paid; i++) stamps[i].classList.add('fresh');
   });
   act('accept', function () { return G.accept(s, Date.now()); });
   act('decline', function () { return G.decline(s, Date.now()); });
-  act('borrow', function () { return G.borrow(s, Date.now()); });
+  act('borrow', function () { if (!G.borrow(s, Date.now())) return false; play('borrow'); });
+  $('mute').addEventListener('click', function () {
+    muted = !muted;
+    try { localStorage.setItem(KEY + '.mute', muted ? '1' : '0'); } catch (e) { /* stays for this visit only */ }
+    drawMute();
+    play('buy');
+  });
+  function drawMute() { put($('mute'), muted ? 'Sound is off' : 'Sound is on'); $('mute').setAttribute('aria-pressed', String(!muted)); }
+  drawMute();
   act('sell', function () {
     if (!confirm('Sell up? You lose every business, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation.')) return false;
     var rep = G.repGain(s);
@@ -284,6 +343,7 @@
   var work = $('work');
   function shift(x) {
     var v = G.tap(s), f = document.createElement('span');
+    play('tap');
     f.textContent = '+' + G.money(v, true);
     f.style.left = Math.max(0, Math.min(x - 20 + Math.random() * 70 - 35, work.offsetWidth - 70)) + 'px';
     f.addEventListener('animationend', function () { f.remove(); });
@@ -314,6 +374,7 @@
     if (r.wager) {
       var m = '<b>' + G.money(r.wager.stake) + '</b>';
       var kind = r.wager.won ? 'won' : 'lost';
+      play(kind);
       parts.push(r.wager.won ? (r.wager.debt ? 'Wager won. The collector knocked ' + m + ' off your debt.' : 'Wager won. The collector paid you ' + m + '.')
         : (r.wager.debt ? 'Wager lost. The collector added ' + m + ' to your debt.' : 'Wager lost. You paid the collector ' + m + '.'));
       persist();
