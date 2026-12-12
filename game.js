@@ -27,7 +27,7 @@
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
     return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
-      sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], pace: 0, paceTaps: 0, paceSecs: 0, stats: newStats(), at: now === undefined ? Date.now() : now };
+      sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
   // The journal: what happened to the debt and the business, newest first. `bad` entries are written in red.
@@ -83,7 +83,6 @@
     var v = tapValue(s);
     gain(s, v);
     s.stats.taps++;
-    s.paceTaps++;
     s.stats.tapEarned += v;
     return v;
   }
@@ -139,9 +138,8 @@
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
   // so getting ready first and then accepting wins nothing.
   var OWN_SECS = 120;
-  // Wagers ask for 60% of how fast this player has lately been tapping, between 1.5 and 6 taps a second,
-  // so they stay a contest for a fast tapper and possible for a slow one.
-  function tempo(s) { return Math.min(6, Math.max(1.5, 0.6 * s.pace)); }
+  // Wagers assume three shifts a second. Holding Work gives five, so a wager means holding for most of it, not hammering the screen.
+  function tempo() { return 3; }
   // What you could spend on one business in the two minutes: your cash plus most of what the businesses and
   // steady tapping (1.5 a second) bring in. The wager is to put all of that into it.
   function ownBudget(s) { return s.cash + (income(s) + tempo(s) * tapValue(s)) * OWN_SECS * 0.8; }
@@ -225,11 +223,6 @@
     s.debt += charged;
     s.stats.interest += charged;
     s.stats.secs += secs;
-    // tapping pace: measured over 20 seconds of play at a time; the best recent pace fades when you slow down
-    if (away) { s.paceTaps = 0; s.paceSecs = 0; } else {
-      s.paceSecs += secs;
-      if (s.paceSecs >= 20) { s.pace = Math.max(s.paceTaps / s.paceSecs, s.pace * 0.93); s.paceTaps = 0; s.paceSecs = 0; }
-    }
     s.at = now;
     // a wager that ran out while the game was closed is called off, not lost
     if (away) {
@@ -262,7 +255,6 @@
     // saves from before interest had no debt: it was the instalments still to pay
     s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);
     if (clear(s)) s.paid = PAYMENTS;
-    s.pace = num(d.pace, 30); s.paceTaps = num(d.paceTaps, 1e6); s.paceSecs = num(d.paceSecs, 60);
     s.sharkAt = num(d.sharkAt, now + SHARK_WAIT * 1000);
     s.offerAt = num(d.offerAt, now + OFFER_WAIT * 1000);
     var deal = function (o, live) {

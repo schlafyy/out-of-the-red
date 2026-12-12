@@ -118,10 +118,10 @@ assert.strictEqual(G.tapCost(t), 240);
 var c = G.newState(0);
 assert.strictEqual(G.settle(c, 0, seq([0.9])), null);
 assert.deepStrictEqual(c.offer, { kind: 'tap', id: '', stake: 10000 });
-assert.deepStrictEqual(G.terms(c, c.offer), { target: 90, secs: 60 });
+assert.deepStrictEqual(G.terms(c, c.offer), { target: 180, secs: 60 });
 assert.strictEqual(G.accept(c, 1000), true);
 assert.strictEqual(c.offer, null);
-for (i = 0; i < 89; i++) G.tap(c);
+for (i = 0; i < 179; i++) G.tap(c);
 assert.strictEqual(G.settle(c, 30000), null, 'not there yet, time left');
 G.tap(c);
 assert.deepStrictEqual(G.settle(c, 31000), { won: true, stake: 10000, debt: true });
@@ -136,9 +136,9 @@ assert.deepStrictEqual(G.settle(c, 181000 + 120000, seq([0.9])), { won: false, s
 assert.strictEqual(c.debt, 999900);
 // an "earn" wager counts what you earn after taking it, whatever you spend meanwhile
 c.offer = { kind: 'cash', id: '', stake: 100 }; c.wager = null;
-assert.deepStrictEqual(G.terms(c, c.offer), { target: 180, secs: 120 });
+assert.deepStrictEqual(G.terms(c, c.offer), { target: 360, secs: 120 });
 G.accept(c, 5e6);
-for (i = 0; i < 180; i++) { G.tap(c); c.cash = 0; }
+for (i = 0; i < 360; i++) { G.tap(c); c.cash = 0; }
 assert.strictEqual(G.settle(c, 5e6 + 1000).won, true);
 // a wager that runs out while the game is closed is called off, not lost
 c.offer = { kind: 'tap', id: '', stake: 100 }; c.wager = null;
@@ -177,21 +177,6 @@ G.settle(w, 0, seq([0.9]));
 G.accept(w, 0);
 assert.deepStrictEqual(G.settle(w, 61000, seq([0.9])), { won: false, stake: 300, debt: false });
 assert.strictEqual(w.cash, 0);
-
-// ---- wagers follow the player's own tapping pace ----
-var p = G.newState(0); p.offerAt = 1e15;
-assert.strictEqual(G.tempo(p), 1.5, 'a slow or new player is asked for 1.5 taps a second');
-for (i = 0; i < 150; i++) G.tap(p);
-G.advance(p, 20000);
-near(p.pace, 7.5);
-near(G.tempo(p), 4.5);
-assert.strictEqual(G.terms(p, { kind: 'tap', id: '', stake: 1 }).target, 270);
-for (i = 1; i <= 30; i++) G.advance(p, 20000 + i * 20000); // ten minutes without a tap
-assert.strictEqual(G.tempo(p), 1.5, 'the pace fades');
-p.pace = 50;
-assert.strictEqual(G.tempo(p), 6, 'never more than 6 a second');
-G.advance(p, p.at + 3600000);
-assert.strictEqual(p.paceSecs, 0, 'time away is not measured');
 
 // ---- the journal ----
 var j = G.newState(0); j.offerAt = 1e15; j.at = 4000;

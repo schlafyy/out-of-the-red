@@ -240,3 +240,5 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 160px); }
 .stamps li.paid { transform: rotate(-5deg); }
 @keyframes stamp { from { transform: rotate(-16deg) scale(2.2); opacity: 0; } }
 main { contain: paint; }
+
+.work { -webkit-touch-callout: none; }

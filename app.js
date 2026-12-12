@@ -100,11 +100,11 @@
   function snap() {
     lastSnap = s.stats.secs;
     rec(['s', Math.round(s.stats.secs), r3(s.cash), r3(s.debt), r3(G.income(s)), r3(G.tapValue(s)), s.paid, s.stats.taps, s.tap, s.run, s.rep,
-      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/'), r3(s.pace)].join(','));
+      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/')].join(','));
   }
   function playLog() {
     return ['# Out of the Red play log. Times are seconds played.',
-      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/') + ',tapping pace',
+      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/'),
       '# e,time,event,detail'].concat(plog).join('\n');
   }
   // ---- built once ----
@@ -195,7 +195,7 @@
     put($('cash-label'), clear ? 'Earned' : 'Cash');
     put($('cash'), G.money(clear ? s.earned : s.cash));
     put($('rate'), G.money(rate, true));
-    put($('work-pay'), '+' + G.money(G.tapValue(s), true) + ' a tap');
+    put($('work-pay'), '+' + G.money(G.tapValue(s), true) + ' a shift · hold to keep working');
     // the Debt tab asks for attention when there is something to decide there
     $('t-debt').classList.toggle('alert', !!(G.payable(s) || s.offer));
     $('t-ledger').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
@@ -259,7 +259,7 @@
       } else if (s.offer) {
         put($('wager-text'), '“' + task(w) + ' within ' + clock(w.secs) + '. ' + (clear ? 'Do it and I pay you ' + stake + '. Miss it and you pay me the same.”'
           : 'Do it and I knock ' + stake + ' off what you owe. Miss it and I add ' + stake + '.”'));
-        put($('wager-note'), w.kind === 'tap' ? 'Only money from tapping Work counts.' : w.kind === 'cash' ? 'Everything you earn counts, businesses and shifts.' : '');
+        put($('wager-note'), w.kind === 'tap' ? 'Only money from Work counts. Holding the button is enough.' : w.kind === 'cash' ? 'Everything you earn counts, businesses and shifts.' : '');
       } else {
         put($('wager-text'), 'He will be back with another wager in ' + clock((s.offerAt - now) / 1000) + '.');
         put($('wager-note'), '');
@@ -394,13 +394,17 @@
     draw();
   }
   // pointerdown, not click: every finger counts and there is no wait for the finger to lift.
+  // Hold to keep working: five shifts a second for as long as a finger rests on the button, so nobody has to hammer the screen.
+  var holding = 0, holdX = 0;
+  function release() { clearInterval(holding); holding = 0; work.classList.remove('down'); }
   work.addEventListener('pointerdown', function (e) {
     work.classList.add('down');
-    shift(e.clientX - work.getBoundingClientRect().left);
+    holdX = e.clientX - work.getBoundingClientRect().left;
+    shift(holdX);
+    if (!holding) holding = setInterval(function () { shift(holdX); }, 200);
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
-    work.addEventListener(t, function () { work.classList.remove('down'); });
-  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { work.addEventListener(t, release); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) release(); });
   work.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) shift(work.offsetWidth / 2); });
   work.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
@@ -429,7 +433,7 @@
     draw();
     requestAnimationFrame(frame);
   }
-  if (!s.earned) { note('Tap <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.', '', 0); hint = true; }
+  if (!s.earned) { note('Tap or hold <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.', '', 0); hint = true; }
   setInterval(persist, 5000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
   window.addEventListener('pagehide', persist);
