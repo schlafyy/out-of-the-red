@@ -242,3 +242,16 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 160px); }
 main { contain: paint; }
 
 .work { -webkit-touch-callout: none; }
+
+/* Managers: an offer under a business once you own ten of it. */
+.row { flex-wrap: wrap; }
+.row-extra { flex-basis: 100%; display: flex; gap: 10px; padding-left: 44px; }
+.btn.mgr { flex: 1; margin-top: 0; padding: 10px 12px; font: 700 14px/1.3 var(--sans); justify-content: flex-start; }
+
+/* Terms for the next venture: one is always chosen. */
+.choices { margin-top: 4px; }
+.choice { display: block; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; background: none; text-align: left; }
+.choice b { display: block; font: 700 18px/1.2 var(--display); }
+.choice span { display: block; margin-top: 3px; font-size: 14px; color: var(--ink-soft); }
+.choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+#perks .buy { min-width: 92px; align-items: center; justify-content: center; font: 700 16px/1 var(--display); }

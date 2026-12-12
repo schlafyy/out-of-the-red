@@ -1,5 +1,6 @@
 // Run: node test.js
 var assert = require('assert');
+var fs = require('fs');
 var G = require('./game.js');
 var papers = G.BUSINESSES[0];
 var near = function (a, b, msg) { assert(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)), (msg || '') + ' ' + a + ' vs ' + b); };
@@ -213,6 +214,68 @@ G.settle(rich, 0, seq([0.9]));
 assert.strictEqual(rich.offer.stake, 12345);
 assert.strictEqual(G.loanAmount(v), 2500);
 near(G.tapValue(v), 1.4, 'reputation pays 10% a point');
+
+// ---- managers ----
+var m = G.newState(0); m.offerAt = 1e15;
+m.owned.papers = 10; m.cash = 1000;
+assert.strictEqual(G.hire(m, 'carwash', 'f'), false, 'needs ten of the business');
+assert.strictEqual(G.hire(m, 'papers', 'x'), false);
+near(G.income(m), 4);
+assert.strictEqual(G.hire(m, 'papers', 'f'), true);
+assert.strictEqual(m.cash, 625);
+near(G.income(m), 8, 'a foreman doubles the business');
+assert.strictEqual(G.hire(m, 'papers', 'b'), false, 'one manager a business');
+var m2 = G.newState(0); m2.owned.papers = 10; m2.cash = 1000; G.hire(m2, 'papers', 'b');
+assert.strictEqual(G.price(m2, papers, 1), Math.ceil(0.75 * 15 * Math.pow(1.15, 10)), 'a buyer makes copies a quarter cheaper');
+var can2 = G.afford(m2, papers);
+assert(G.price(m2, papers, can2) <= m2.cash && G.price(m2, papers, can2 + 1) > m2.cash);
+var cashBefore = m2.cash; G.buy(m2, 'papers', 1);
+assert.strictEqual(cashBefore - m2.cash, Math.ceil(0.75 * 15 * Math.pow(1.15, 10)));
+
+// ---- reputation perks ----
+var q = G.newState(0); q.offerAt = 1e15; q.rep = 5;
+assert.strictEqual(G.buyPerk(q, 'seed'), true);
+assert.strictEqual(q.rep, 3);
+near(G.tapValue(q), 1.3, 'spent reputation no longer pays its 10%');
+assert.strictEqual(G.buyPerk(q, 'seed'), false, 'level two costs 4');
+assert.strictEqual(G.buyPerk(q, 'nothing'), false);
+q.rep = 40;
+G.buyPerk(q, 'away'); assert.strictEqual(G.awayCap(q), 12 * 3600);
+G.buyPerk(q, 'credit'); G.borrow(q, 1000); near(q.debt, 1000000 + 500 * 1.25);
+G.buyPerk(q, 'nerve'); q.offerAt = 0; G.settle(q, 2000, seq([0.9]));
+assert.strictEqual(q.offer.stake, Math.ceil(0.01 * q.debt * 1.5));
+for (i = 0; i < 9; i++) G.buyPerk(q, 'nerve');
+assert.strictEqual(G.perk(q, 'nerve'), 3, 'perks have a top level');
+
+// ---- terms ----
+q.debt = 0; q.paid = 10; q.runEarned = 4e6; q.owned.papers = 20; q.mgr.papers = 'f';
+var repBefore = q.rep;
+assert.strictEqual(G.sell(q, 5000, 'nocredit'), true);
+assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 4, 5000, {}, 5000000]);
+assert.strictEqual(G.borrow(q, 1e9), false, 'no loans on these terms');
+assert.strictEqual(G.price(q, papers, 1), Math.ceil(0.85 * 15));
+q.debt = 0; q.paid = 10; q.runEarned = 4e6;
+assert.strictEqual(G.repGain(q), 5, 'a quarter more reputation');
+G.sell(q, 5000, 'hardmoney'); q.paid = 1;
+near(G.interest(q), q.debt * 0.05 / 3600);
+near(G.tapValue(q), 1.2 * (1 + 0.1 * q.rep));
+var hs = G.newState(0); hs.terms = 'handson'; hs.owned.papers = 5;
+near(G.income(hs), 0.6);
+near(G.tapValue(hs), 3 + 0.02 * 0.6);
+var ho = G.newState(0); ho.terms = 'hounded'; ho.offer = { kind: 'tap', id: '', stake: 1 };
+G.decline(ho, 0);
+assert.strictEqual(ho.offerAt, 45000);
+G.settle(ho, 45000, seq([0.9]));
+assert.strictEqual(ho.offer.stake, 20000);
+var un = G.newState(0); un.debt = 0; un.paid = 10; un.runEarned = 1e6; G.sell(un, 0, 'made up');
+assert.strictEqual(un.terms, 'standard');
+assert.strictEqual(G.BUSINESSES.length, 12);
+assert.strictEqual(G.venture(ho).name, 'Hounded');
+var keys = fs.readFileSync(__dirname + '/game.js', 'utf8').split('var api = {')[1].split('};')[0].match(/\b(\w+):/g);
+assert.strictEqual(keys.length, new Set(keys).size, 'no name is exported twice');
+[m, m2, q].forEach(function (x) { x.at = 5e11; if (x.offerAt > 1e12) x.offerAt = 0; assert.deepStrictEqual(G.load(G.save(x), 1e12), x); });
+var junk = G.load('{"terms":"free money","perks":{"seed":99,"hack":3},"mgr":{"papers":"z","carwash":"f","nope":"f"}}', 9);
+assert.deepStrictEqual([junk.terms, junk.perks, junk.mgr], ['standard', { seed: 4 }, { carwash: 'f' }]);
 
 // ---- saves: round trip, old saves, and rubbish gives a clean game ----
 c.offer = null; G.settle(c, 2e7, seq([0.9])); G.accept(c, 2e7);
