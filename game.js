@@ -23,7 +23,7 @@
     { id: 'studio', name: 'Software studio', plural: 'software studios', cost: 400e6, income: 70000 },
   ];
 
-  var LOG_MAX = 30; // entries kept in the journal
+  var LOG_MAX = 5; // entries kept in the journal
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
     return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,

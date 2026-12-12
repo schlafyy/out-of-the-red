@@ -189,7 +189,7 @@ assert.strictEqual(j.log[0].text, '10 paper rounds: they now earn double');
 G.advance(j, j.at + 3600000);
 assert.deepStrictEqual([j.log[1].text, j.log[0].text, j.log[0].bad], ['Away for 1 h: the businesses earned', 'Interest while away', true]);
 for (i = 0; i < 40; i++) G.borrow(j, j.sharkAt + 1);
-assert.strictEqual(j.log.length, 30, 'only the last 30 entries are kept');
+assert.strictEqual(j.log.length, 5, 'only the last 5 entries are kept');
 j.cash = 1e12; while (G.pay(j)) { /* clear it */ }
 assert.strictEqual(j.log[0].text, 'Debt cleared: everything you earn doubles');
 assert.deepStrictEqual(G.load(G.save(j), 1e12).log, j.log);
