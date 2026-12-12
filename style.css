@@ -141,7 +141,7 @@ section + section { margin-top: 30px; }
 
 /* Sections: Businesses, Debt, Ledger. */
 .tabs { display: flex; margin-top: 12px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
-.tabs button { flex: 1 1 auto; min-height: 44px; padding: 10px 12px; border: 0; background: none; font-size: 15px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.tabs button { flex: 1 1 auto; min-height: 44px; padding: 10px 8px; border: 0; background: none; font-size: 15px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
 .tabs button + button { border-left: 1px solid var(--rule); }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--on-ink); }
 /* something to decide in that section: a red ink dot after the name */
@@ -250,8 +250,21 @@ main { contain: paint; }
 
 /* Terms for the next venture: one is always chosen. */
 .choices { margin-top: 4px; }
-.choice { display: block; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 6px; background: none; text-align: left; }
+.choice { margin-top: 8px; border: 1px solid var(--rule); border-radius: 6px; }
+.choice > button { display: block; width: 100%; min-height: 44px; padding: 12px 14px; border: 0; border-radius: 5px; background: none; text-align: left; }
 .choice b { display: block; font: 700 18px/1.2 var(--display); }
 .choice span { display: block; margin-top: 3px; font-size: 14px; color: var(--ink-soft); }
-.choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+.choice.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--paper-2); }
+/* The chosen terms, line by line: lines that depart from standard terms are in full ink, the rest sit back. */
+.sheet { margin: 0 14px 6px; }
+.sheet dt, .sheet dd { padding: 7px 0; font-size: 14px; color: var(--ink-soft); }
+.sheet dd { font: 500 15px/1.3 var(--display); }
+.sheet .diff { color: var(--ink); font-weight: 700; }
+.sheet dt:nth-last-of-type(1), .sheet dd:last-child { border-bottom: 0; }
+#sell-facts dd, #next-facts dd { padding-left: 12px; }
+#terms + .btn { margin-top: 16px; }
 #perks .buy { min-width: 92px; align-items: center; justify-content: center; font: 700 16px/1 var(--display); }
+#sell-facts, #next-facts, .sheet { grid-template-columns: auto 1fr; }
+#sell-facts dt, #next-facts dt, .sheet dt { white-space: nowrap; }
+/* four tabs on the narrowest phones */
+@media (max-width: 350px) { .tabs button { padding: 10px 4px; font-size: 14px; } }

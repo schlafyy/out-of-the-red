@@ -253,6 +253,27 @@
   // ---- selling up: a bigger venture, with reputation that lasts ----
   function repGain(s) { return clear(s) ? Math.floor(Math.sqrt(s.runEarned / REP_UNIT) * T(s).rep) : 0; }
   function nextDebt(s) { return BASE_DEBT * scale(s) * DEBT_GROWTH; }
+  function nextCash(s) { return seedCash(s) * DEBT_GROWTH; }
+  // What this venture must have earned for the next point of reputation.
+  function nextRepAt(s) { var n = Math.floor(Math.sqrt(s.runEarned / REP_UNIT) * T(s).rep) + 1; return REP_UNIT * Math.pow(n / T(s).rep, 2); }
+  // The terms written out line by line for the venture that would follow this one. `diff` marks a line that departs from standard terms.
+  function termSheet(s, t) {
+    var debt = nextDebt(s), secs = OFFER_WAIT * t.wait, o = TERMS[0];
+    function pct(x) { return Math.round(Math.abs(x) * 100) + '%'; }
+    function vs(x) { return x === 1 ? 'The usual' : x === 2 ? 'Double' : x === 3 ? 'Triple' : pct(x - 1) + (x > 1 ? ' more' : ' less'); }
+    return [
+      ['Interest', pct(RATE * t.interest) + ' an hour', t.interest !== o.interest],
+      ['On the whole debt', money(debt * RATE * t.interest) + ' an hour', t.interest !== o.interest],
+      ['Each repayment adds', pct(t.repay) + ' to earnings', t.repay !== o.repay],
+      ['The loan shark', t.shark ? 'Lends, ' + pct(loanFee(s)) + ' on top' : 'Will not lend', t.shark !== o.shark],
+      ['Prices', vs(t.cost), t.cost !== o.cost],
+      ['The collector calls', 'Every ' + (secs < 60 ? secs + ' seconds' : secs / 60 + ' minutes'), t.wait !== o.wait],
+      ['His first stake', money(0.01 * debt * t.stake * (1 + 0.5 * perk(s, 'nerve'))), t.stake !== o.stake],
+      ['A shift pays', vs(t.tap), t.tap !== o.tap],
+      ['Businesses earn', vs(t.income), t.income !== o.income],
+      ['Reputation at the end', vs(t.rep), t.rep !== o.rep],
+    ].map(function (r) { return { label: r[0], value: r[1], diff: r[2] }; });
+  }
   function sell(s, now, terms) {
     var got = repGain(s), next = TERMS.filter(function (t) { return t.id === terms; })[0] || TERMS[0];
     if (got < 1) return false;
@@ -354,7 +375,7 @@
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
     buy: buy, train: train, tap: tap, instalment: instalment, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
     borrow: borrow, makeOffer: makeOffer, terms: terms, tempo: tempo, progress: progress, accept: accept, decline: decline, settle: settle,
-    repGain: repGain, nextDebt: nextDebt, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
+    repGain: repGain, nextDebt: nextDebt, nextCash: nextCash, nextRepAt: nextRepAt, termSheet: termSheet, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Game = api;
 }(this));

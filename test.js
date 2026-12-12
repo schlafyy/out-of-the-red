@@ -302,4 +302,23 @@ assert.strictEqual(G.money(4567890), '$4,567,890');
 assert.strictEqual(G.money(12345678), '$12.3M');
 assert.strictEqual(G.money(4567890123), '$4.56B');
 assert(/e/.test(G.money(1e40)));
+// ---- the terms written out for the Sell up page ----
+var ts = G.newState(0); ts.debt = 0; ts.paid = 10; ts.runEarned = 1e6; // repGain 2 on standard terms
+assert.strictEqual(G.nextRepAt(ts), 2250000, 'the third point comes at 9 x 250,000');
+ts.runEarned = G.nextRepAt(ts); assert.strictEqual(G.repGain(ts), 3);
+ts.perks.seed = 2; assert.strictEqual(G.nextCash(ts), 20000);
+var sheet = function (id) { var o = {}; G.termSheet(ts, G.TERMS.filter(function (t) { return t.id === id; })[0]).forEach(function (r) { o[r.label] = r; }); return o; };
+assert(G.termSheet(ts, G.TERMS[0]).every(function (r) { return !r.diff; }), 'standard terms depart from nothing');
+assert.strictEqual(sheet('standard')['On the whole debt'].value, '$50,000 an hour');
+assert.strictEqual(sheet('hardmoney').Interest.value, '5% an hour');
+assert.strictEqual(sheet('hardmoney')['Each repayment adds'].diff, true);
+assert.strictEqual(sheet('nocredit')['The loan shark'].value, 'Will not lend');
+assert.strictEqual(sheet('nocredit').Prices.value, '15% less');
+assert.strictEqual(sheet('hounded')['The collector calls'].value, 'Every 45 seconds');
+assert.strictEqual(sheet('hounded')['His first stake'].value, '$100,000');
+assert.strictEqual(sheet('handson')['A shift pays'].value, 'Triple');
+assert.strictEqual(sheet('handson')['Businesses earn'].value, '40% less');
+assert.strictEqual(sheet('nocredit')['Reputation at the end'].value, '25% more');
+G.TERMS.slice(1).forEach(function (t) { assert(G.termSheet(ts, t).some(function (r) { return r.diff; }), t.id + ' shows what it changes'); });
+
 console.log('game rules ok');

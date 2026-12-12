@@ -163,17 +163,32 @@
 
   // The terms to choose from when selling up, and the perks reputation buys.
   var nextTerms = 'standard';
+  function facts(id, labels) {
+    return labels.map(function (label) {
+      var dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = label;
+      $(id).appendChild(dt);
+      return $(id).appendChild(dd);
+    });
+  }
+  var SELLFACTS = facts('sell-facts', ['Reputation you hold', 'Earned in this venture', 'Selling now adds', 'One more point at']);
+  var NEXTFACTS = facts('next-facts', ['Venture', 'You will owe', 'You start with', 'You lose', 'You keep']);
+  // Each choice opens into its terms sheet when picked.
+  var TERMROWS = G.TERMS.map(function (t) {
+    var c = document.createElement('div'), b = document.createElement('button'), dl = document.createElement('dl');
+    c.className = 'choice';
+    b.type = 'button';
+    b.innerHTML = '<b>' + t.name + '</b><span>' + t.text + '</span>';
+    b.addEventListener('click', function () { pickTerms(t.id); draw(); });
+    dl.className = 'stats sheet';
+    c.appendChild(b); c.appendChild(dl);
+    $('terms').appendChild(c);
+    return { t: t, box: c, btn: b, dl: dl, key: '' };
+  });
   function pickTerms(id) {
     nextTerms = id;
-    [].forEach.call($('terms').children, function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-id') === id)); });
+    TERMROWS.forEach(function (r) { r.btn.setAttribute('aria-pressed', String(r.t.id === id)); r.dl.hidden = r.t.id !== id; r.box.classList.toggle('on', r.t.id === id); });
   }
-  G.TERMS.forEach(function (t) {
-    var c = document.createElement('button');
-    c.type = 'button'; c.className = 'choice'; c.setAttribute('data-id', t.id);
-    c.innerHTML = '<b>' + t.name + '</b><span>' + t.text + '</span>';
-    c.addEventListener('click', function () { pickTerms(t.id); });
-    $('terms').appendChild(c);
-  });
   pickTerms('standard');
   var PERKROWS = G.PERKS.map(function (p) {
     var li = document.createElement('li');
@@ -243,7 +258,7 @@
     put($('work-pay'), '+' + G.money(G.tapValue(s), true) + ' a shift · hold to keep working');
     // the Debt tab asks for attention when there is something to decide there
     $('t-debt').classList.toggle('alert', !!(G.payable(s) || s.offer));
-    $('t-ledger').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
+    $('t-sell').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
 
     if (!$('p-books').hidden) {
       var top = -1; // the last business owned; the next two are shown as what to aim for
@@ -324,21 +339,36 @@
       put($('borrow'), wait ? 'Back in ' + clock(wait) : 'Borrow ' + G.money(loan));
     }
 
-    if (!$('p-ledger').hidden) {
-      var st = s.stats, rep = G.repGain(s);
-      [G.money(s.earned), G.money(s.runEarned), st.taps.toLocaleString('en'), span(st.secs), G.money(st.interest), String(st.loans),
-        String(st.won), String(st.lost), 'No. ' + (s.run + 1), G.venture(s).name, s.rep + ' · +' + Math.round(s.rep * G.REP_BONUS * 100) + '% earnings']
-        .forEach(function (v, i) { put(STATS[i], v); });
-      put($('sell-text'), !clear ? 'Once you are out of debt you can sell everything and start a bigger venture with a bigger debt. What you earned in this one becomes reputation, which raises everything you earn for good.'
-        : 'Sell every business and start again owing ' + G.money(G.nextDebt(s)) + '. You keep ' + rep + ' reputation from this venture: +' +
-          Math.round(rep * G.REP_BONUS * 100) + '% to everything you earn, for good. The longer you stay first, the more you take with you. Choose the terms of the next venture:');
-      show($('terms'), clear);
+    if (!$('p-sell').hidden) {
+      var rep = G.repGain(s), pct = function (n) { return '+' + Math.round(n * G.REP_BONUS * 100) + '% earnings'; };
+      put($('sell-text'), !clear ? 'Out of debt, you can sell everything and start a bigger venture with a bigger debt. What this one earned becomes reputation, and every point adds 10% to all you earn, for good.'
+        : 'You can sell now, or stay and earn more first. The longer you stay, the more reputation you leave with.');
+      [s.rep + ' · ' + pct(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned']
+        .forEach(function (v, i) { put(SELLFACTS[i], v); });
+      ['No. ' + (s.run + 2), G.money(G.nextDebt(s)), G.money(G.nextCash(s)), 'Cash, businesses, managers, training', 'Reputation, perks']
+        .forEach(function (v, i) { put(NEXTFACTS[i], v); });
+      TERMROWS.forEach(function (r) {
+        if (r.dl.hidden) return;
+        var rows = G.termSheet(s, r.t), key = rows.map(function (x) { return x.value; }).join('|');
+        if (key === r.key) return;
+        r.key = key;
+        r.dl.innerHTML = rows.map(function (x) { return '<dt' + (x.diff ? ' class="diff"' : '') + '>' + x.label + '</dt><dd' + (x.diff ? ' class="diff"' : '') + '>' + x.value + '</dd>'; }).join('');
+      });
       PERKROWS.forEach(function (pr) {
         var lv = G.perk(s, pr.p.id), full = lv >= pr.p.max;
         put(pr.sub, pr.p.text + ' Level ' + lv + ' of ' + pr.p.max + '.' + (pr.p.id === 'seed' && lv ? ' Now ' + G.money(G.seedCash(s)) + '.' : ''));
         put(pr.btn, full ? 'Full' : 'Spend ' + G.perkCost(s, pr.p.id));
         pr.btn.disabled = full || G.perkCost(s, pr.p.id) > s.rep;
       });
+      $('sell').disabled = rep < 1;
+      put($('sell'), !clear ? 'Clear the debt first' : rep < 1 ? 'Earn more before selling' : 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase());
+    }
+
+    if (!$('p-ledger').hidden) {
+      var st = s.stats;
+      [G.money(s.earned), G.money(s.runEarned), st.taps.toLocaleString('en'), span(st.secs), G.money(st.interest), String(st.loans),
+        String(st.won), String(st.lost), 'No. ' + (s.run + 1), G.venture(s).name, s.rep + ' · +' + Math.round(s.rep * G.REP_BONUS * 100) + '% earnings']
+        .forEach(function (v, i) { put(STATS[i], v); });
       var key = s.log.length + ':' + (s.log[0] ? s.log[0].at + s.log[0].text : '');
       if (key !== journalKey) {
         journalKey = key;
@@ -348,8 +378,6 @@
           return '<li><span><time>' + when + '</time>' + esc(e.text) + '</span><b class="' + (e.bad ? 'bad' : '') + '">' + esc(e.fig) + '</b></li>';
         }).join('') : '<li class="none">Nothing yet. Repayments, loans and wagers are written down here.</li>';
       }
-      $('sell').disabled = rep < 1;
-      put($('sell'), !clear ? 'Clear the debt first' : rep < 1 ? 'Earn more before selling' : 'Sell up for ' + rep + ' reputation');
     }
   }
 
@@ -363,7 +391,7 @@
       $(t.getAttribute('aria-controls')).hidden = t !== e.target;
     });
     window.scrollTo(0, 0);
-    if (id === 'p-ledger') ledgerSeen = true;
+    if (id === 'p-sell') ledgerSeen = true;
     draw();
   });
   act('pay', function () {
@@ -388,7 +416,7 @@
   function drawMute() { put($('mute'), muted ? 'Sound is off' : 'Sound is on'); $('mute').setAttribute('aria-pressed', String(!muted)); }
   drawMute();
   act('sell', function () {
-    if (!confirm('Sell up? You lose every business, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation.')) return false;
+    if (!confirm('Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase() + '? You lose every business, your managers, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation and perks.')) return false;
     var rep = G.repGain(s);
     if (!G.sell(s, Date.now(), nextTerms)) return false;
     ev('sell', rep + ',' + nextTerms);
