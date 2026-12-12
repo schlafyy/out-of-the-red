@@ -231,3 +231,5 @@ main { padding-bottom: calc(env(safe-area-inset-bottom) + 160px); }
 .row-icon { flex: none; width: 34px; height: 34px; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .row-icon .w { fill: var(--paper); }
 .row { gap: 10px; }
+
+.logtext { display: block; width: 100%; height: 140px; margin-top: 10px; padding: 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-2); color: var(--ink); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }

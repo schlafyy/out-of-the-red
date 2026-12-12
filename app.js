@@ -12,7 +12,12 @@
   var lastDebt = s.debt, countdown = null, journalKey = '';
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function persist() { try { localStorage.setItem(KEY, G.save(s)); } catch (e) { /* storage full or blocked */ } }
+  function persist() {
+    try {
+      localStorage.setItem(KEY, G.save(s));
+      if (plogDirty) { localStorage.setItem(LOGKEY, plog.join('\n')); plogDirty = false; }
+    } catch (e) { /* storage full or blocked */ }
+  }
   // Writes only when the text changed, so the 60-a-second redraw costs nothing when numbers stand still.
   function put(el, text) { if (el.textContent !== text) el.textContent = text; }
   function show(el, on) { if (el.hidden === on) el.hidden = !on; }
@@ -81,6 +86,27 @@
     flats: '<path d="M9 28V5h14v23M5 28h22"/><path d="M13 9h2M17 9h2M13 13h2M17 13h2M13 17h2M17 17h2M13 21h2M17 21h2M14.5 28v-3h3v3"/>',
     studio: '<rect x="4" y="6" width="24" height="16" rx="2"/><path d="M12 27h8M16 22v5M13 11l-3 3 3 3M19 11l3 3-3 3"/>',
   };
+
+  // ---- play log, for balancing: a line a minute of play plus one per decision. Kept on this device; copied out by hand in Ledger. ----
+  var LOGKEY = KEY + '.playlog', LOG_LINES = 1500, plog = [], plogDirty = false, lastSnap = s.stats.secs;
+  try { plog = (localStorage.getItem(LOGKEY) || '').split('\n').filter(Boolean).slice(-LOG_LINES); } catch (e) { /* no storage: log this visit only */ }
+  function rec(line) {
+    plog.push(line);
+    if (plog.length > LOG_LINES) plog.splice(0, plog.length - LOG_LINES);
+    plogDirty = true;
+  }
+  function ev(type, detail) { rec('e,' + Math.round(s.stats.secs) + ',' + type + (detail === undefined ? '' : ',' + detail)); }
+  var r3 = function (n) { return +n.toPrecision(4); };
+  function snap() {
+    lastSnap = s.stats.secs;
+    rec(['s', Math.round(s.stats.secs), r3(s.cash), r3(s.debt), r3(G.income(s)), r3(G.tapValue(s)), s.paid, s.stats.taps, s.tap, s.run, s.rep,
+      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/')].join(','));
+  }
+  function playLog() {
+    return ['# Out of the Red play log. Times are seconds played.',
+      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/'),
+      '# e,time,event,detail'].concat(plog).join('\n');
+  }
   // ---- built once ----
   var stamps = [];
   for (var i = 0; i < G.PAYMENTS; i++) stamps.push($('stamps').appendChild(document.createElement('li')));
@@ -103,6 +129,7 @@
       up.addEventListener('animationend', function () { up.remove(); });
       li.appendChild(up);
       if (hint) $('note').hidden = true; // the first-run hint has done its job
+      ev(b.id === 'train' ? 'train' : 'buy', b.id === 'train' ? s.tap : b.id + ',' + r.amount);
       play(next && G.owned(s, b.id) >= next ? 'double' : 'buy');
       if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
       persist();
@@ -284,11 +311,15 @@
     var before = s.paid;
     if (!G.pay(s)) return false;
     play('pay');
+    ev('pay', s.paid + ',' + r3(s.debt));
     if (s.paid > before) for (var i = before; i < s.paid; i++) stamps[i].classList.add('fresh');
   });
-  act('accept', function () { return G.accept(s, Date.now()); });
-  act('decline', function () { return G.decline(s, Date.now()); });
-  act('borrow', function () { if (!G.borrow(s, Date.now())) return false; play('borrow'); });
+  act('accept', function () {
+    if (!G.accept(s, Date.now())) return false;
+    ev('accept', [s.wager.kind, s.wager.id, r3(s.wager.target), s.wager.secs, r3(s.wager.stake)].join(','));
+  });
+  act('decline', function () { var o = s.offer; if (!G.decline(s, Date.now())) return false; ev('decline', o.kind); });
+  act('borrow', function () { if (!G.borrow(s, Date.now())) return false; play('borrow'); ev('borrow', r3(G.loanAmount(s))); });
   $('mute').addEventListener('click', function () {
     muted = !muted;
     try { localStorage.setItem(KEY + '.mute', muted ? '1' : '0'); } catch (e) { /* stays for this visit only */ }
@@ -301,6 +332,7 @@
     if (!confirm('Sell up? You lose every business, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation.')) return false;
     var rep = G.repGain(s);
     if (!G.sell(s, Date.now())) return false;
+    ev('sell', rep);
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
@@ -308,6 +340,8 @@
   act('reset', function () {
     if (!confirm('Wipe everything, reputation included, and go back to owing ' + G.money(G.BASE_DEBT) + '?')) return false;
     s = G.newState(Date.now());
+    lastSnap = 0;
+    ev('wipe');
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     $('note').hidden = true;
   });
@@ -327,9 +361,17 @@
     // G.load would turn rubbish into a fresh game, so refuse anything that is not a save before it can wipe this one
     if (!d || typeof d !== 'object' || typeof d.earned !== 'number' || typeof d.owned !== 'object') { alert('That is not a save code. Nothing was changed.'); return false; }
     s = G.load(text, Date.now());
+    lastSnap = s.stats.secs;
+    ev('import');
     wasClear = G.clear(s);
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     note('Game moved here: <b>' + G.money(s.earned) + '</b> earned so far.');
+  });
+  $('copylog').addEventListener('click', function () {
+    var text = playLog();
+    var done = function () { note('Play log copied: ' + plog.length + ' lines. Paste it where you want to share it.'); };
+    var byHand = function () { var box = $('logtext'); box.value = text; box.hidden = false; box.focus(); box.select(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, byHand); else byHand();
   });
   $('qty').addEventListener('click', function (e) {
     var n = e.target.getAttribute('data-n');
@@ -370,6 +412,10 @@
         (r.interest >= 1 ? ' and the debt grew by <b>' + G.money(r.interest) + '</b>' : '') + '.' +
         (r.secs >= G.AWAY_CAP ? ' Only the first 8 hours count.' : ''));
     }
+    if (r.secs >= 60) ev('away', Math.round(r.secs) + ',' + r3(r.gain) + ',' + r3(r.interest));
+    if (r.voided) ev('void');
+    if (r.wager) ev(r.wager.won ? 'won' : 'lost', r3(r.wager.stake));
+    if (s.stats.secs - lastSnap >= 60 || s.stats.secs < lastSnap) snap();
     if (r.voided) parts.push('The collector called off your wager while you were away.');
     if (r.wager) {
       var m = '<b>' + G.money(r.wager.stake) + '</b>';
