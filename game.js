@@ -74,6 +74,7 @@
   function newState(now) {
     return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
       terms: 'standard', perks: {}, mgr: {},
+      shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0,
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
@@ -87,20 +88,22 @@
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
   function scale(s) { return Math.pow(DEBT_GROWTH, s.run); }
-  function clear(s) { return s.debt <= 0; }
+  // `debt` is what the bank is owed; the loan shark and family keep their own books.
+  function owes(s) { return s.debt + s.shark + s.family; }
+  function clear(s) { return owes(s) <= 0; }
   // Every repayment adds 10% to all earnings, being out of debt doubles them, reputation adds 10% a point.
   function bonus(s) { return (1 + T(s).repay * s.paid) * (clear(s) ? 2 : 1) * (1 + REP_BONUS * s.rep); }
   function doubles(n) { return MILESTONES.filter(function (m) { return n >= m; }).length; }
   function nextMilestone(n) { return MILESTONES.filter(function (m) { return n < m; })[0] || 0; }
-  function businessIncome(s, b) { return owned(s, b.id) * b.income * Math.pow(2, doubles(owned(s, b.id))) * bonus(s) * T(s).income * (s.mgr[b.id] === 'f' ? 2 : 1); }
+  function businessIncome(s, b) { return owned(s, b.id) * b.income * Math.pow(2, doubles(owned(s, b.id))) * bonus(s) * T(s).income * (s.mgr[b.id] === 'f' ? 2 : 1) * (s.mort[b.id] ? 0.5 : 1); }
   function income(s) { return BUSINESSES.reduce(function (sum, b) { return sum + businessIncome(s, b); }, 0); }
   // A tap also pays 2% of a second's income, so working stays worth it later on.
   function tapValue(s) { return Math.pow(2, s.tap) * bonus(s) * T(s).tap + 0.02 * income(s); }
   function tapCost(s) { return TAP_COST * Math.pow(TAP_GROWTH, s.tap); }
   // No interest until the first repayment: a new player's debt does not climb before they can do anything about it.
-  function charging(s) { return !clear(s) && s.paid > 0; }
+  function charging(s) { return s.debt > 0 && s.paid > 0; }
   function rate(s) { return RATE * T(s).interest; }
-  function interest(s) { return charging(s) ? s.debt * rate(s) / 3600 : 0; } // a second
+  function interest(s) { return ((charging(s) ? s.debt * rate(s) : 0) + s.shark * SHARK_RATE) / 3600; } // a second, bank and shark together
 
   // `mult` is the discount from the venture's terms and a buyer; callers with a game in hand use price() and afford().
   function cost(b, have, n, mult) { return Math.ceil((mult || 1) * b.cost * Math.pow(GROWTH, have) * (Math.pow(GROWTH, n) - 1) / (GROWTH - 1)); }
@@ -136,18 +139,24 @@
     return v;
   }
 
-  // ---- the debt ----
-  // Takes `amount` off the debt; the last of it goes with the last stamp.
-  function cut(s, amount) {
-    s.debt -= amount;
-    if (s.debt < 0.5) { // a waiting offer was staked on a debt that is gone
-      s.debt = 0; s.paid = PAYMENTS; s.offer = null;
-      entry(s, 'Debt cleared: everything you earn doubles');
-    }
+  // ---- the debts: the bank, the loan shark and family ----
+  function cleared(s) {
+    s.debt = s.shark = s.family = 0; s.paid = PAYMENTS; s.offer = null; // a waiting offer was staked on a debt that is gone
+    entry(s, 'Debt cleared: everything you earn doubles');
   }
-  // The next instalment; after the tenth, whatever interest and loans have left.
+  // Takes `amount` off what is owed: off one creditor (`only`), or the bank first, then the shark, then family.
+  function cut(s, amount, only) {
+    (only ? [only] : ['debt', 'shark', 'family']).forEach(function (k) {
+      var x = Math.min(amount, s[k]);
+      s[k] -= x; amount -= x;
+      if (s[k] < 0.5) s[k] = 0;
+    });
+    if (!s.debt) s.paid = PAYMENTS; // the last of the bank's money goes with the last stamp
+    if (clear(s)) cleared(s);
+  }
+  // The bank's next instalment; after the tenth, whatever interest and bought-out loans have left.
   function instalment(s, i) { return INSTALMENTS[i] * scale(s); }
-  function payment(s) { return clear(s) ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
+  function payment(s) { return s.debt <= 0 ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
   // What a press of the pay button would take now: a whole instalment, or any cash toward the rest. 0 = cannot pay.
   function payable(s) {
     var due = payment(s);
@@ -159,24 +168,140 @@
     var amount = payable(s);
     if (!amount) return false;
     s.cash -= amount;
-    entry(s, s.paid < PAYMENTS ? 'Repayment ' + (s.paid + 1) + ' of ' + PAYMENTS : 'Paid toward interest and loans', money(-amount));
+    entry(s, s.paid < PAYMENTS ? 'Repayment ' + (s.paid + 1) + ' of ' + PAYMENTS : 'Paid the bank toward what is left', money(-amount));
     if (s.paid < PAYMENTS) s.paid++;
-    cut(s, amount);
+    cut(s, amount, 'debt');
     return true;
   }
-  // The loan shark: cash now, 130% of it on the debt.
-  // Five minutes of income (it was fifteen: one loan could more than double the debt and dwarf the ten instalments).
+  // The loan shark: five minutes of income in your hand, 130% of it owed to him, growing 10% an hour.
+  // Ten minutes after the first loan he starts taking a quarter of what the businesses earn, and only half of that comes off what you owe.
+  var SHARK_RATE = 0.1, SHARK_DUE = 600, GARNISH = 0.25;
   function loanAmount(s) { return Math.max(500 * scale(s), Math.floor(300 * income(s))); }
   function sharkWait(s, now) { return Math.max(0, Math.ceil((s.sharkAt - now) / 1000)); }
   function borrow(s, now) {
     if (clear(s) || !T(s).shark || sharkWait(s, now)) return false;
     var amount = loanAmount(s);
     s.cash += amount;
-    s.debt += amount * (1 + loanFee(s));
+    if (!s.shark) s.sharkDue = now + SHARK_DUE * 1000;
+    s.shark += amount * (1 + loanFee(s));
     s.sharkAt = now + SHARK_WAIT * 1000;
     s.stats.loans++;
-    entry(s, 'Loan shark: ' + money(amount) + ' in hand, more on the debt', '+' + money(amount * (1 + loanFee(s))), true);
+    entry(s, 'Loan shark: ' + money(amount) + ' in hand', '+' + money(amount * (1 + loanFee(s))), true);
     return true;
+  }
+  function garnishing(s, now) { return s.shark > 0 && now >= s.sharkDue; }
+  function payShark(s) {
+    if (!s.shark || s.cash < 1) return false;
+    var amount = Math.min(s.cash, s.shark);
+    s.cash -= amount;
+    entry(s, 'Paid the loan shark', money(-amount));
+    cut(s, amount, 'shark');
+    return true;
+  }
+  // The bank will take over what you owe the shark, for 10% on top: once for each repayment you have made it.
+  var REFI_FEE = 0.1;
+  function refiLeft(s) { return s.debt > 0 && s.shark > 0 ? Math.max(0, s.paid - s.refi) : 0; }
+  function refinance(s) {
+    if (!refiLeft(s)) return false;
+    var amount = s.shark * (1 + REFI_FEE);
+    s.debt += amount; s.shark = 0; s.refi++;
+    entry(s, 'The bank bought out the loan shark', '+' + money(amount), true);
+    return true;
+  }
+  // Family: two minutes of income, no interest, one loan at a time. Each one paid back within the half hour makes the
+  // next half again as big; one left longer and they lend no more in this venture.
+  var FAMILY_SECS = 1800, TRUST_MAX = 4;
+  function familyAmount(s) { return Math.floor(Math.max(200 * scale(s), 120 * income(s)) * (1 + 0.5 * s.trust)); }
+  function askFamily(s, now) {
+    if (clear(s) || s.familyOff || s.family) return false;
+    var amount = familyAmount(s);
+    s.cash += amount; s.family = amount; s.familyDue = now + FAMILY_SECS * 1000;
+    entry(s, 'Family lent you money', '+' + money(amount), true);
+    return true;
+  }
+  function payFamily(s) {
+    if (!s.family || s.cash < 1) return false;
+    var amount = Math.min(s.cash, s.family);
+    s.cash -= amount;
+    if (amount >= s.family && !s.familyOff && s.trust < TRUST_MAX) s.trust++;
+    entry(s, 'Paid family back', money(-amount));
+    cut(s, amount, 'family');
+    return true;
+  }
+
+  // ---- mortgages: ten minutes of a business's income now; it earns half until redeemed at 120%, within fifteen minutes ----
+  var MORT_SECS = 900, MORT_BACK = 1.2;
+  function mortgageCash(s, b) { return s.mort[b.id] ? 0 : Math.floor(businessIncome(s, b) * 600); }
+  function mortgage(s, id, now) {
+    var b = find(id), amount = b ? mortgageCash(s, b) : 0;
+    if (amount < 1) return false;
+    s.cash += amount;
+    s.mort[id] = { owe: Math.ceil(amount * MORT_BACK), due: now + MORT_SECS * 1000 };
+    entry(s, 'Mortgaged the ' + b.plural, '+' + money(amount), true);
+    return true;
+  }
+  function redeem(s, id) {
+    var m = s.mort[id];
+    if (!m || m.owe > s.cash) return false;
+    s.cash -= m.owe;
+    delete s.mort[id];
+    entry(s, 'Redeemed the ' + find(id).plural, money(-m.owe));
+    return true;
+  }
+
+  // ---- lending, once you are out of debt: three minutes of income to someone who asks, up to three loans out ----
+  // The riskier the borrower, the more they promise. A loan that is not repaid waits for you to send your own collector, who brings back a quarter to three quarters of it.
+  var BORROWERS = [
+    { id: 'safe', back: 1.2, secs: 180, fail: 0.05, who: ['A baker', 'A schoolteacher', 'A dentist'] },
+    { id: 'fair', back: 1.6, secs: 240, fail: 0.25, who: ['A café owner', 'A cab driver', 'A builder'] },
+    { id: 'wild', back: 2.5, secs: 300, fail: 0.5, who: ['A gambler', 'A club promoter', 'A man with a sure thing'] },
+  ];
+  var LEND_SLOTS = 3, ASK_WAIT = 45;
+  function borrower(id) { return BORROWERS.filter(function (k) { return k.id === id; })[0]; }
+  function makeAsk(s, rnd) {
+    var k = BORROWERS[Math.floor(rnd() * BORROWERS.length) % BORROWERS.length], amount = Math.max(1000, Math.floor(180 * income(s)));
+    return { kind: k.id, who: k.who[Math.floor(rnd() * k.who.length) % k.who.length], amount: amount, back: Math.floor(amount * k.back), secs: k.secs };
+  }
+  function lend(s, now) {
+    var a = s.ask;
+    if (!a || a.amount > s.cash || s.lent.length >= LEND_SLOTS) return false;
+    s.cash -= a.amount;
+    s.lent.push({ kind: a.kind, who: a.who, amount: a.amount, back: a.back, due: now + a.secs * 1000, bad: false });
+    s.ask = null; s.askAt = now + ASK_WAIT * 1000;
+    return true;
+  }
+  function pass(s, now) {
+    if (!s.ask) return false;
+    s.ask = null; s.askAt = now + ASK_WAIT * 1000;
+    return true;
+  }
+  function collect(s, i, rnd) {
+    var l = s.lent[i];
+    if (!l || !l.bad) return 0;
+    var got = Math.floor(l.amount * (0.25 + 0.5 * (rnd || Math.random)()));
+    s.cash += got;
+    s.lent.splice(i, 1);
+    entry(s, 'Your collector called on ' + l.who.charAt(0).toLowerCase() + l.who.slice(1), '+' + money(got));
+    return got;
+  }
+  // Loans that fell due are repaid or not, and the next person asks when there is room.
+  function lending(s, now, rnd) {
+    var out = [];
+    s.lent.forEach(function (l) {
+      if (l.bad || now < l.due) return;
+      if (rnd() < borrower(l.kind).fail) {
+        l.bad = true;
+        entry(s, l.who + ' has not paid you back', '', true);
+        out.push({ type: 'default', who: l.who });
+      } else {
+        s.cash += l.amount; gain(s, l.back - l.amount); l.done = true; // only the profit counts as earned
+        entry(s, l.who + ' paid you back', '+' + money(l.back));
+        out.push({ type: 'repaid', who: l.who, amount: l.back });
+      }
+    });
+    s.lent = s.lent.filter(function (l) { return !l.done; });
+    if (clear(s) && !s.ask && s.lent.length < LEND_SLOTS && now >= s.askAt) s.ask = makeAsk(s, rnd);
+    return out;
   }
 
   // ---- the collector's wagers: a task against the clock, staked on the debt ----
@@ -185,7 +310,7 @@
     var mins = income(s) * 60;
     // out of debt the stake is a minute of income in cash, and never more than you hold: a loss can always be paid in full
     var m = T(s).stake * (1 + 0.5 * perk(s, 'nerve'));
-    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(mins, 1000) * m, s.cash)) : 0.01 * s.debt * m); // in debt: 1% of it, so a keen player trims the debt without erasing it
+    return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(mins, 1000) * m, s.cash)) : 0.01 * owes(s) * m); // in debt: 1% of it, so a keen player trims the debt without erasing it
   }
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
   // so getting ready first and then accepting wins nothing.
@@ -238,7 +363,7 @@
     var w = s.wager, result = null;
     if (w && (progress(s) >= w.target || now >= w.until)) {
       var won = progress(s) >= w.target, onDebt = !clear(s), moved = w.stake;
-      if (won) { s.stats.won++; if (onDebt) { moved = Math.min(moved, s.debt); cut(s, moved); } else gain(s, moved); }
+      if (won) { s.stats.won++; if (onDebt) { moved = Math.min(moved, owes(s)); cut(s, moved); } else gain(s, moved); }
       else { s.stats.lost++; if (onDebt) s.debt += moved; else { moved = Math.min(s.cash, moved); s.cash -= moved; } }
       result = { won: won, stake: moved, debt: onDebt };
       entry(s, (won ? 'Wager won: ' : 'Wager lost: ') + (onDebt ? (won ? 'off the debt' : 'added to the debt') : (won ? 'paid to you' : 'paid by you')),
@@ -283,6 +408,7 @@
     s.debt = BASE_DEBT * scale(s);
     entry(s, 'Sold up: venture no. ' + (s.run + 1) + ' begins', '+' + got + ' reputation');
     s.sharkAt = 0; s.offer = null; s.wager = null; s.offerAt = now + wait(s) * 1000;
+    s.shark = 0; s.family = 0; s.familyOff = false; s.trust = 0; s.refi = 0; s.mort = {}; s.lent = []; s.ask = null; s.askAt = now;
     return true;
   }
 
@@ -290,10 +416,16 @@
   function advance(s, now, rnd) {
     var secs = Math.min(Math.max(0, (now - s.at) / 1000), awayCap(s));
     var away = secs >= 60, voided = false;
-    var got = income(s) * secs, charged = charging(s) ? s.debt * (Math.exp(rate(s) * secs / 3600) - 1) : 0;
-    if (away) charged = Math.min(charged, got); // time away never costs more than it earned
+    var got = income(s) * secs, from = s.at, events = [];
+    var bank = charging(s) ? s.debt * (Math.exp(rate(s) * secs / 3600) - 1) : 0, shark = s.shark * (Math.exp(SHARK_RATE * secs / 3600) - 1);
+    var charged = bank + shark;
+    if (away && charged > got) { bank *= got / charged; shark *= got / charged; charged = got; } // time away never costs more than it earned
     gain(s, got);
-    s.debt += charged;
+    s.debt += bank; s.shark += shark;
+    // the shark, overdue: a quarter of what the businesses earn, half of it off what you owe him
+    if (s.shark > 0 && from >= s.sharkDue) { var take = Math.min(GARNISH * got, 2 * s.shark); s.cash -= take; cut(s, take / 2, 'shark'); }
+    // deadlines do not run while the game is closed
+    if (away) { s.sharkDue += now - from; s.familyDue += now - from; Object.keys(s.mort).forEach(function (id) { s.mort[id].due += now - from; }); }
     s.stats.interest += charged;
     s.stats.secs += secs;
     s.at = now;
@@ -306,7 +438,21 @@
       s.wager = null; s.offerAt = now; voided = true;
       entry(s, 'Wager called off while you were away');
     }
-    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided };
+    if (s.family > 0 && !s.familyOff && now >= s.familyDue) {
+      s.familyOff = true;
+      entry(s, 'Family will not lend again in this venture', '', true);
+      events.push({ type: 'cutoff' });
+    }
+    Object.keys(s.mort).forEach(function (id) {
+      if (now < s.mort[id].due) return;
+      var lost = Math.ceil(owned(s, id) / 2);
+      s.owned[id] = owned(s, id) - lost;
+      delete s.mort[id];
+      entry(s, 'Repossessed: ' + lost + ' ' + (lost === 1 ? find(id).name.toLowerCase() : find(id).plural), '', true);
+      events.push({ type: 'seized', id: id, n: lost });
+    });
+    events = events.concat(lending(s, now, rnd || Math.random));
+    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided, events: events };
   }
 
   function save(s) { return JSON.stringify(s); }
@@ -330,7 +476,23 @@
     BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.owned && d.owned[b.id], 5000)); if (n) s.owned[b.id] = n; });
     // saves from before interest had no debt: it was the instalments still to pay
     s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);
-    if (clear(s)) s.paid = PAYMENTS;
+    s.shark = num(d.shark, 1e300); s.sharkDue = num(d.sharkDue, now + SHARK_DUE * 1000);
+    s.family = num(d.family, 1e300); s.familyDue = num(d.familyDue, now + FAMILY_SECS * 1000); s.familyOff = d.familyOff === true;
+    s.trust = Math.floor(num(d.trust, TRUST_MAX)); s.refi = Math.floor(num(d.refi, PAYMENTS));
+    BUSINESSES.forEach(function (b) {
+      var m = d.mort && d.mort[b.id];
+      if (m && typeof m === 'object' && num(m.owe, 1e300) && s.owned[b.id]) s.mort[b.id] = { owe: num(m.owe, 1e300), due: num(m.due, now + MORT_SECS * 1000) };
+    });
+    var loan = function (l, out) {
+      if (!l || typeof l !== 'object' || !borrower(l.kind) || typeof l.who !== 'string' || !num(l.amount, 1e300)) return null;
+      var r = { kind: l.kind, who: l.who.slice(0, 40), amount: num(l.amount, 1e300), back: num(l.back, 1e300) };
+      if (out) { r.due = num(l.due, now + 300000); r.bad = l.bad === true; } else r.secs = num(l.secs, 3600) || 180;
+      return r;
+    };
+    if (Array.isArray(d.lent)) s.lent = d.lent.slice(0, 50).map(function (l) { return loan(l, true); }).filter(Boolean).slice(0, LEND_SLOTS);
+    s.ask = loan(d.ask, false);
+    s.askAt = num(d.askAt, now + ASK_WAIT * 1000);
+    if (!s.debt || clear(s)) s.paid = PAYMENTS;
     s.sharkAt = num(d.sharkAt, now + SHARK_WAIT * 1000);
     s.offerAt = num(d.offerAt, now + OFFER_WAIT * 1000);
     var deal = function (o, live) {
@@ -375,6 +537,9 @@
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
     buy: buy, train: train, tap: tap, instalment: instalment, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,
     borrow: borrow, makeOffer: makeOffer, terms: terms, tempo: tempo, progress: progress, accept: accept, decline: decline, settle: settle,
+    owes: owes, payShark: payShark, garnishing: garnishing, refiLeft: refiLeft, refinance: refinance, REFI_FEE: REFI_FEE, SHARK_RATE: SHARK_RATE,
+    familyAmount: familyAmount, askFamily: askFamily, payFamily: payFamily, mortgageCash: mortgageCash, mortgage: mortgage, redeem: redeem, MORT_BACK: MORT_BACK,
+    BORROWERS: BORROWERS, LEND_SLOTS: LEND_SLOTS, makeAsk: makeAsk, lend: lend, pass: pass, collect: collect,
     repGain: repGain, nextDebt: nextDebt, nextCash: nextCash, nextRepAt: nextRepAt, termSheet: termSheet, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Game = api;

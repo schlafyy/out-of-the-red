@@ -101,7 +101,7 @@ var k = G.newState(0); k.offerAt = 1e15;
 assert.strictEqual(G.loanAmount(k), 500);
 assert.strictEqual(G.borrow(k, 1000), true);
 assert.strictEqual(k.cash, 500);
-near(k.debt, 1000650);
+near(k.shark, 650, 'the shark keeps his own book'); assert.strictEqual(k.debt, 1000000); near(G.owes(k), 1000650);
 assert.strictEqual(k.earned, 0, 'a loan is not earnings');
 assert.strictEqual(G.borrow(k, 2000), false, 'one loan every ten minutes');
 assert.strictEqual(G.sharkWait(k, 2000), 599);
@@ -191,7 +191,8 @@ G.advance(j, j.at + 3600000);
 assert.deepStrictEqual([j.log[1].text, j.log[0].text, j.log[0].bad], ['Away for 1 h: the businesses earned', 'Interest while away', true]);
 for (i = 0; i < 40; i++) G.borrow(j, j.sharkAt + 1);
 assert.strictEqual(j.log.length, 5, 'only the last 5 entries are kept');
-j.cash = 1e12; while (G.pay(j)) { /* clear it */ }
+j.cash = 1e12; while (G.pay(j)) { /* the bank */ }
+assert.strictEqual(G.clear(j), false, 'the shark is still owed'); G.payShark(j);
 assert.strictEqual(j.log[0].text, 'Debt cleared: everything you earn doubles');
 assert.deepStrictEqual(G.load(G.save(j), 1e12).log, j.log);
 assert.deepStrictEqual(G.load('{"log":[1,null,{"text":5},{"text":"ok","fig":7,"bad":"yes","at":-1}]}', 9).log, [{ at: 0, text: 'ok', fig: '', bad: false }]);
@@ -241,14 +242,14 @@ assert.strictEqual(G.buyPerk(q, 'seed'), false, 'level two costs 4');
 assert.strictEqual(G.buyPerk(q, 'nothing'), false);
 q.rep = 40;
 G.buyPerk(q, 'away'); assert.strictEqual(G.awayCap(q), 12 * 3600);
-G.buyPerk(q, 'credit'); G.borrow(q, 1000); near(q.debt, 1000000 + 500 * 1.25);
+G.buyPerk(q, 'credit'); G.borrow(q, 1000); near(q.shark, 500 * 1.25);
 G.buyPerk(q, 'nerve'); q.offerAt = 0; G.settle(q, 2000, seq([0.9]));
-assert.strictEqual(q.offer.stake, Math.ceil(0.01 * q.debt * 1.5));
+assert.strictEqual(q.offer.stake, Math.ceil(0.01 * G.owes(q) * 1.5));
 for (i = 0; i < 9; i++) G.buyPerk(q, 'nerve');
 assert.strictEqual(G.perk(q, 'nerve'), 3, 'perks have a top level');
 
 // ---- terms ----
-q.debt = 0; q.paid = 10; q.runEarned = 4e6; q.owned.papers = 20; q.mgr.papers = 'f';
+q.debt = 0; q.shark = 0; q.paid = 10; q.runEarned = 4e6; q.owned.papers = 20; q.mgr.papers = 'f';
 var repBefore = q.rep;
 assert.strictEqual(G.sell(q, 5000, 'nocredit'), true);
 assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 4, 5000, {}, 5000000]);
@@ -320,5 +321,118 @@ assert.strictEqual(sheet('handson')['A shift pays'].value, 'Triple');
 assert.strictEqual(sheet('handson')['Businesses earn'].value, '40% less');
 assert.strictEqual(sheet('nocredit')['Reputation at the end'].value, '25% more');
 G.TERMS.slice(1).forEach(function (t) { assert(G.termSheet(ts, t).some(function (r) { return r.diff; }), t.id + ' shows what it changes'); });
+
+// ---- three creditors ----
+// plays up to `to` in half-minute steps, as an open game does; one long step would count as time away
+var walk = function (g, to, rnd) { var all = []; while (g.at < to) all = all.concat(G.advance(g, Math.min(to, g.at + 30000), rnd).events); return all; };
+var d = G.newState(0); d.offerAt = 1e15; d.owned.papers = 10; // $4 a second
+G.borrow(d, 0);
+near(d.shark, 1200 * 1.3);
+near(G.interest(d), d.shark * 0.1 / 3600, 'the shark charges from the first second, the bank not before a repayment');
+assert.strictEqual(G.garnishing(d, 599000), false);
+walk(d, 599000); // 599 s of income, shark interest, nothing taken yet
+var cashBefore = d.cash, sharkBefore = d.shark;
+G.advance(d, 600000); G.advance(d, 610000); // overdue for the last ten seconds
+near(d.cash - cashBefore, 4 * 11 - 0.25 * 4 * 10, 'he takes a quarter of what the businesses earn');
+assert(d.shark < sharkBefore && sharkBefore - d.shark < 0.25 * 4 * 10, 'and less than that comes off the loan');
+assert.strictEqual(G.refiLeft(d), 0, 'the bank buys him out only after a repayment');
+d.cash = 1000; G.pay(d);
+assert.strictEqual(G.refiLeft(d), 1);
+var owedShark = d.shark, bankBefore = d.debt;
+assert.strictEqual(G.refinance(d), true);
+near(d.debt, bankBefore + owedShark * 1.1); assert.strictEqual(d.shark, 0);
+assert.strictEqual(G.refinance(d), false, 'nothing left to buy out');
+d.shark = 500; assert.strictEqual(G.refiLeft(d), 0, 'once for each repayment');
+d.cash = 200; assert.strictEqual(G.payShark(d), true); near(d.shark, 300); assert.strictEqual(d.cash, 0);
+assert.strictEqual(G.payShark(d), false);
+d.cash = 1e9; G.payShark(d); assert.strictEqual(d.shark, 0); assert.strictEqual(G.clear(d), false);
+
+var f = G.newState(0); f.offerAt = 1e15; f.owned.papers = 10;
+assert.strictEqual(G.familyAmount(f), 480, 'two minutes of income');
+assert.strictEqual(G.askFamily(f, 0), true);
+assert.deepStrictEqual([f.cash, f.family, f.earned], [480, 480, 0]);
+assert.strictEqual(G.askFamily(f, 1), false, 'one loan at a time');
+near(G.interest(f), 0, 'family charges nothing');
+assert.strictEqual(G.payFamily(f), true);
+assert.deepStrictEqual([f.family, f.trust, G.familyAmount(f)], [0, 1, 720]);
+G.askFamily(f, 1000); f.cash = 0;
+walk(f, 1000 + 1800000);
+assert.strictEqual(f.familyOff, true, 'left past the half hour');
+f.cash = 1e6; G.payFamily(f);
+assert.deepStrictEqual([f.family, f.trust], [0, 1]);
+assert.strictEqual(G.askFamily(f, 1e7), false, 'they do not lend again in this venture');
+var gone = G.newState(0); gone.offerAt = 1e15; gone.owned.papers = 10; G.askFamily(gone, 0);
+G.advance(gone, 8 * 3600000);
+assert.strictEqual(gone.familyOff, false, 'deadlines do not run while the game is closed');
+// a won wager comes off the bank first, then the others; clearing all three clears the debt
+var all = G.newState(0); all.debt = 100; all.shark = 50; all.family = 30; all.paid = 3; all.offerAt = 1e15;
+all.wager = { kind: 'tap', id: '', stake: 120, target: 0, secs: 60, until: 60000, base: 0 };
+G.settle(all, 1, seq([0.9]));
+assert.deepStrictEqual([all.debt, all.shark, all.family, all.paid, G.clear(all)], [0, 30, 30, 10, false]);
+all.cash = 60; G.payShark(all); G.payFamily(all);
+assert.deepStrictEqual([G.clear(all), all.log[0].text], [true, 'Debt cleared: everything you earn doubles']);
+
+// ---- mortgages ----
+var m = G.newState(0); m.offerAt = 1e15; m.owned.papers = 10; m.owned.carwash = 1;
+assert.strictEqual(G.mortgageCash(m, papers), 2400, 'ten minutes of its income');
+assert.strictEqual(G.mortgage(m, 'papers', 0), true);
+assert.deepStrictEqual([m.cash, m.earned, m.mort.papers], [2400, 0, { owe: 2880, due: 900000 }]);
+near(G.income(m), 2 + 1, 'it earns half until redeemed');
+assert.strictEqual(G.mortgage(m, 'papers', 1), false);
+assert.strictEqual(G.mortgage(m, 'cart', 1), false, 'nothing to mortgage');
+m.cash = 2879; assert.strictEqual(G.redeem(m, 'papers'), false);
+m.cash = 2880; assert.strictEqual(G.redeem(m, 'papers'), true);
+near(G.income(m), 5); assert.deepStrictEqual(m.mort, {});
+G.mortgage(m, 'papers', 0); G.mortgage(m, 'carwash', 0);
+var seized = walk(m, 900000);
+assert.deepStrictEqual(seized, [{ type: 'seized', id: 'papers', n: 5 }, { type: 'seized', id: 'carwash', n: 1 }]);
+assert.deepStrictEqual([G.owned(m, 'papers'), G.owned(m, 'carwash'), m.mort], [5, 0, {}]);
+var idle = G.newState(0); idle.offerAt = 1e15; idle.owned.papers = 10; G.mortgage(idle, 'papers', 0);
+assert.deepStrictEqual(G.advance(idle, 8 * 3600000).events, [], 'nothing is repossessed while the game is closed');
+assert.strictEqual(G.owned(idle, 'papers'), 10);
+
+// ---- lending, once out of debt ----
+var l = G.newState(0); l.offerAt = 1e15; l.owned.papers = 10;
+G.advance(l, 1000, seq([0]));
+assert.strictEqual(l.ask, null, 'nobody asks while you are in debt');
+l.debt = 0; l.paid = 10; l.cash = 5000; l.earned = l.runEarned = 0;
+G.advance(l, 2000, seq([0])); // income is now $16 a second
+assert.deepStrictEqual(l.ask, { kind: 'safe', who: 'A baker', amount: 2880, back: 3456, secs: 180 });
+var held = l.cash;
+assert.strictEqual(G.lend(l, 2000), true);
+assert.strictEqual(l.cash, held - 2880);
+assert.deepStrictEqual([l.ask, l.lent.length], [null, 1]);
+G.advance(l, 30000, seq([0.99])); assert.strictEqual(l.ask, null, 'the next one takes 45 seconds');
+G.advance(l, 47000, seq([0.99]));
+assert.strictEqual(l.ask.kind, 'wild');
+assert.strictEqual(G.pass(l, 47000), true);
+var before = { cash: l.cash, earned: l.earned };
+var ev = G.advance(l, 182000, seq([0.5])).events; // 0.5 is above the baker's 5%: repaid
+assert.deepStrictEqual(ev, [{ type: 'repaid', who: 'A baker', amount: 3456 }]);
+near(l.cash - before.cash, 16 * 135 + 3456); near(l.earned - before.earned, 16 * 135 + 576, 'only the profit counts as earned');
+assert.strictEqual(l.lent.length, 0);
+l.ask = G.makeAsk(l, seq([0.99, 0])); l.cash = 1e6; G.lend(l, 200000);
+ev = G.advance(l, 200000 + 300000, seq([0.1])).events; // below the gambler's 50%: not repaid
+assert.deepStrictEqual([ev[0].type, l.lent[0].bad], ['default', true]);
+assert.strictEqual(G.collect(l, 1), 0);
+var had = l.cash, lentAmount = l.lent[0].amount;
+assert.strictEqual(G.collect(l, 0, seq([0.5])), Math.floor(lentAmount * 0.5));
+assert.deepStrictEqual([l.cash - had, l.lent.length], [Math.floor(lentAmount * 0.5), 0]);
+for (i = 0; i < 5; i++) { l.ask = G.makeAsk(l, seq([0])); G.lend(l, 1e6); }
+assert.strictEqual(l.lent.length, 3, 'three loans out at most');
+l.cash = 0; l.ask = G.makeAsk(l, seq([0])); l.lent = [];
+assert.strictEqual(G.lend(l, 1e6), false, 'not without the cash');
+
+// the new books survive a save, and nonsense in them does not
+var bk = G.newState(5); bk.owned.papers = 10; bk.shark = 70; bk.sharkDue = 5; bk.family = 40; bk.familyDue = 6; bk.familyOff = true; bk.trust = 2; bk.refi = 1; bk.paid = 2;
+bk.mort = { papers: { owe: 9, due: 7 } }; bk.lent = [{ kind: 'fair', who: 'A builder', amount: 5, back: 8, due: 9, bad: true }]; bk.ask = G.makeAsk(bk, seq([0])); bk.askAt = 3;
+assert.deepStrictEqual(G.load(G.save(bk), 5), bk);
+var junk = G.load(JSON.stringify({ earned: 1, owned: { papers: 2 }, debt: 5, shark: -4, family: 'x', trust: 99, refi: {}, mort: { papers: { owe: 'a' }, cart: { owe: 5, due: 1 }, zzz: 1 },
+  lent: [{ kind: 'nope', who: 'x', amount: 1 }, { kind: 'safe', who: 5, amount: 1 }, null, { kind: 'safe', who: 'A baker', amount: 3, back: 4, due: 'x', bad: 'yes' }], ask: { kind: 'wild' } }), 1000);
+assert.deepStrictEqual([junk.shark, junk.family, junk.trust, junk.refi, junk.mort, junk.ask], [0, 0, 4, 0, {}, null]);
+assert.deepStrictEqual(junk.lent, [{ kind: 'safe', who: 'A baker', amount: 3, back: 4, due: 0, bad: false }]);
+var sold = G.newState(0); sold.debt = 0; sold.paid = 10; sold.runEarned = 4e6; sold.trust = 3; sold.familyOff = true; sold.refi = 4; sold.mort = { papers: { owe: 1, due: 1 } }; sold.lent = [1];
+G.sell(sold, 0);
+assert.deepStrictEqual([sold.trust, sold.familyOff, sold.refi, sold.mort, sold.lent, sold.shark], [0, false, 0, {}, [], 0]);
 
 console.log('game rules ok');

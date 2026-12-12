@@ -48,11 +48,41 @@
   </div>
 
   <div id="p-debt" role="tabpanel" aria-labelledby="t-debt" hidden>
+    <section id="lending" aria-labelledby="lending-title" hidden>
+      <h2 id="lending-title">Lending</h2>
+      <p class="say" id="ask-text"></p>
+      <div class="pair" id="ask-buttons">
+        <button class="btn ink" id="lend" type="button"></button>
+        <button class="btn plain" id="pass" type="button">Turn them away</button>
+      </div>
+      <ul class="list" id="lent"></ul>
+      <p class="note">Up to three loans out at a time. When one is not paid back, you send the collector.</p>
+    </section>
+
     <section aria-labelledby="payoff-title">
-      <h2 id="payoff-title">Repayments</h2>
+      <h2 id="payoff-title">The bank</h2>
       <ol class="stamps" id="stamps" aria-label="Repayments made"></ol>
       <button class="btn" id="pay" type="button"><span id="pay-label"></span><span class="btn-sub" id="pay-sub"></span></button>
       <p class="note" id="pay-note"></p>
+      <button class="btn plain" id="refi" type="button" hidden><span>Have the bank buy out the shark</span><span class="btn-sub" id="refi-sub"></span></button>
+    </section>
+
+    <section id="shark" aria-labelledby="shark-title">
+      <h2 id="shark-title">The loan shark</h2>
+      <p class="say" id="shark-text"></p>
+      <p class="note" id="shark-note"></p>
+      <div class="pair">
+        <button class="btn ink" id="borrow" type="button"></button>
+        <button class="btn" id="payshark" type="button"></button>
+      </div>
+    </section>
+
+    <section id="family" aria-labelledby="family-title">
+      <h2 id="family-title">Family</h2>
+      <p class="say" id="family-text"></p>
+      <p class="note" id="family-note"></p>
+      <button class="btn ink" id="askfamily" type="button"></button>
+      <button class="btn" id="payfamily" type="button"></button>
     </section>
 
     <section id="collector" aria-labelledby="collector-title">
@@ -66,10 +96,10 @@
       </div>
     </section>
 
-    <section id="shark" aria-labelledby="shark-title">
-      <h2 id="shark-title">The loan shark</h2>
-      <p class="say" id="shark-text"></p>
-      <button class="btn ink" id="borrow" type="button"></button>
+    <section id="mortgages" aria-labelledby="mort-title">
+      <h2 id="mort-title">Mortgages</h2>
+      <p class="note">Cash now against a business. It earns half until you pay the mortgage off. Leave it past fifteen minutes and half of that business is repossessed.</p>
+      <ul class="list" id="morts"></ul>
     </section>
   </div>
 

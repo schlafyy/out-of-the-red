@@ -9,7 +9,7 @@
   var qty = '1';
   var wasClear = G.clear(s);
   var hint = false, ledgerSeen = false, noteTimer;
-  var lastDebt = s.debt, countdown = null, journalKey = '';
+  var lastDebt = G.owes(s), countdown = null, journalKey = '';
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function persist() {
@@ -103,12 +103,13 @@
   var r3 = function (n) { return +n.toPrecision(4); };
   function snap() {
     lastSnap = s.stats.secs;
-    rec(['s', Math.round(s.stats.secs), r3(s.cash), r3(s.debt), r3(G.income(s)), r3(G.tapValue(s)), s.paid, s.stats.taps, s.tap, s.run, s.rep,
-      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/')].join(','));
+    rec(['s', Math.round(s.stats.secs), r3(s.cash), r3(G.owes(s)), r3(G.income(s)), r3(G.tapValue(s)), s.paid, s.stats.taps, s.tap, s.run, s.rep,
+      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/'),
+      r3(s.debt), r3(s.shark), r3(s.family), Object.keys(s.mort).length, s.lent.length].join(','));
   }
   function playLog() {
     return ['# Out of the Red play log. Times are seconds played.',
-      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/'),
+      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/') + ',bank,shark,family,mortgages,loans out',
       '# e,time,event,detail'].concat(plog).join('\n');
   }
   // ---- built once ----
@@ -205,6 +206,35 @@
     });
     return pr;
   });
+  // One line in the Mortgages list for each business you own.
+  var MORTROWS = G.BUSINESSES.map(function (b) {
+    var li = document.createElement('li');
+    li.className = 'row';
+    li.innerHTML = '<div class="row-main"><h3>' + b.name + '</h3><p class="row-sub"></p></div><button class="buy" type="button"></button>';
+    $('morts').appendChild(li);
+    var mr = { b: b, li: li, sub: li.querySelector('.row-sub'), btn: li.querySelector('.buy') };
+    mr.btn.addEventListener('click', function () {
+      var had = s.mort[b.id], amount = had ? had.owe : G.mortgageCash(s, b);
+      if (!(had ? G.redeem(s, b.id) : G.mortgage(s, b.id, Date.now()))) return;
+      play(had ? 'pay' : 'borrow');
+      ev(had ? 'redeem' : 'mortgage', b.id + ',' + r3(amount));
+      persist();
+      draw();
+    });
+    return mr;
+  });
+  var lentKey = '';
+  $('lent').addEventListener('click', function (e) {
+    var i = e.target.getAttribute('data-i');
+    if (i === null) return;
+    var got = G.collect(s, +i);
+    if (!got) return;
+    play('buy');
+    ev('collect', r3(got));
+    note('Your collector came back with <b>' + G.money(got) + '</b>.');
+    persist();
+    draw();
+  });
   function task(w) {
     return w.kind === 'own' ? 'Own ' + w.target + ' ' + (w.target === 1 ? G.find(w.id).name.toLowerCase() : G.find(w.id).plural)
       : w.kind === 'cash' ? 'Earn ' + G.money(w.target) + ' in total' : 'Earn ' + G.money(w.target) + ' from shifts alone';
@@ -215,7 +245,7 @@
     var now = Date.now(), rate = G.income(s), clear = G.clear(s);
     // the moment the debt clears, the red figure runs down to zero before the screen turns green
     if (clear && !wasClear && !calm && !countdown) countdown = { from: lastDebt, until: now + 1300 };
-    lastDebt = s.debt || lastDebt;
+    lastDebt = G.owes(s) || lastDebt;
     if (countdown) {
       var k = Math.max(0, (countdown.until - now) / 1300);
       if (k > 0) {
@@ -225,7 +255,7 @@
       }
       countdown = null;
     }
-    put($('headline-label'), clear ? 'In the black' : s.paid ? 'You owe this, and it grows ' + G.money(G.interest(s), true) + ' a second' : 'You owe this. No interest until your first repayment.');
+    put($('headline-label'), clear ? 'In the black' : G.interest(s) ? 'You owe this, and it grows ' + G.money(G.interest(s), true) + ' a second' : 'You owe this. No interest until your first repayment.');
     if (clear && !wasClear) {
       $('headline').classList.add('pop');
       $('paidfull').hidden = false;
@@ -244,20 +274,21 @@
       $('strip-bar').style.width = Math.min(100, 100 * G.progress(s) / sw.target) + '%';
       $('strip').classList.toggle('hurry', left < 15);
     } else if (due0) {
-      put($('strip-text'), s.paid < G.PAYMENTS ? 'Next repayment' : 'Interest and loans left');
+      put($('strip-text'), s.paid < G.PAYMENTS ? 'Next repayment' : 'Still owed to the bank');
       put($('strip-value'), G.money(Math.ceil(due0)));
       $('strip-bar').style.width = Math.min(100, 100 * s.cash / due0) + '%';
       $('strip').classList.remove('hurry');
     }
     wasClear = clear;
-    put($('headline'), clear ? G.money(s.cash) : G.money(-Math.ceil(s.debt)));
+    put($('headline'), clear ? G.money(s.cash) : G.money(-Math.ceil(G.owes(s))));
     $('headline').classList.toggle('clear', clear);
     put($('cash-label'), clear ? 'Earned' : 'Cash');
     put($('cash'), G.money(clear ? s.earned : s.cash));
     put($('rate'), G.money(rate, true));
     put($('work-pay'), '+' + G.money(G.tapValue(s), true) + ' a shift · hold to keep working');
     // the Debt tab asks for attention when there is something to decide there
-    $('t-debt').classList.toggle('alert', !!(G.payable(s) || s.offer));
+    $('t-debt').classList.toggle('alert', !!(G.payable(s) || s.offer || s.ask || s.lent.some(function (l) { return l.bad; })));
+    put($('t-debt'), clear ? 'Lend' : 'Debt');
     $('t-sell').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
 
     if (!$('p-books').hidden) {
@@ -279,7 +310,7 @@
         r.amount = qty === 'max' ? Math.max(1, most) : +qty;
         var title = b.name + (have ? '<span class="count">×' + have + '</span>' : '');
         if (r.title.innerHTML !== title) r.title.innerHTML = title;
-        put(r.sub, have ? G.money(G.businessIncome(s, b), true) + ' a second' + (next ? ' · doubles at ' + next : '') + (mgr ? (mgr === 'f' ? ' · foreman' : ' · buyer') : '')
+        put(r.sub, have ? G.money(G.businessIncome(s, b), true) + ' a second' + (next ? ' · doubles at ' + next : '') + (mgr ? (mgr === 'f' ? ' · foreman' : ' · buyer') : '') + (s.mort[b.id] ? ' · mortgaged' : '')
           : G.money(b.income * G.bonus(s), true) + ' a second each');
         put(r.n, 'Buy ' + r.amount);
         put(r.cost, G.money(G.price(s, b, r.amount)));
@@ -303,16 +334,21 @@
         put(li, i < s.paid ? '' : compact(G.instalment(s, i)));
       });
       var due = G.payment(s), can = G.payable(s), last = s.paid >= G.PAYMENTS;
-      show($('pay'), !clear);
       $('pay').disabled = !can;
       put($('pay-label'), can && can < due ? 'Pay what you have' : 'Pay ' + G.money(Math.ceil(due)));
       // nothing here that changes every frame: a number ticking inside the button is tiring to look at; the fill shows progress
       put($('pay-sub'), can ? (can < due ? 'toward what is left' : '') : 'not enough cash yet');
       $('pay').style.setProperty('--p', Math.floor(Math.min(100, 100 * s.cash / (due || 1))) + '%');
+      var v = G.venture(s), adds = 'Each repayment adds ' + Math.round(v.repay * 100) + '% to everything you earn.';
       put($('pay-note'), clear ? 'Debt cleared. Everything you earn is doubled.'
-        : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' of interest and loans is left; pay any amount toward it.'
-          : s.paid ? 'The debt grows 1% an hour. Each repayment adds 10% to everything you earn. After the tenth, any interest and loans left over must be paid too; then your earnings double.'
-            : 'No interest yet: it starts at 1% an hour with your first repayment. Each repayment adds 10% to everything you earn.');
+        : !due ? 'The bank is paid. Your earnings double once nobody else is owed.'
+          : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' is still owed to the bank; pay any amount toward it.'
+            : s.paid ? 'The bank charges ' + v.interest + '% an hour. ' + adds + ' Your earnings double once the bank, the shark and family are all paid.'
+              : 'No interest yet: the bank starts at ' + v.interest + '% an hour with your first repayment. ' + adds);
+      show($('pay'), !!due);
+      show($('refi'), s.shark > 0 && s.debt > 0);
+      $('refi').disabled = !G.refiLeft(s);
+      put($('refi-sub'), G.refiLeft(s) ? '+' + G.money(Math.ceil(s.shark * (1 + G.REFI_FEE))) + ' at the bank' : 'after your next repayment');
 
       var w = s.wager || (s.offer && Object.assign({}, s.offer, G.terms(s, s.offer))), stake = w ? G.money(w.stake) : '';
       show($('wager-buttons'), !!s.offer);
@@ -332,11 +368,60 @@
         put($('wager-note'), '');
       }
 
-      show($('shark'), !clear && G.venture(s).shark);
-      var loan = G.loanAmount(s), wait = G.sharkWait(s, now);
-      put($('shark-text'), '“' + G.money(loan) + ' in your hand right now. ' + G.money(loan * (1 + G.loanFee(s))) + ' goes on your debt.”');
+      show($('shark'), !clear && (G.venture(s).shark || s.shark > 0));
+      var loan = G.loanAmount(s), wait = G.sharkWait(s, now), owed = G.money(Math.ceil(s.shark));
+      put($('shark-text'), !s.shark ? '“' + G.money(loan) + ' in your hand right now. You owe me ' + G.money(loan * (1 + G.loanFee(s))) + ', and it grows ' + G.SHARK_RATE * 100 + '% an hour.”'
+        : G.garnishing(s, now) ? '“You owe me ' + owed + '. I am taking a quarter of what your businesses earn until it is paid.”'
+          : '“You owe me ' + owed + '. Pay within ' + clock((s.sharkDue - now) / 1000) + ', or I start collecting it myself.”');
+      put($('shark-note'), G.garnishing(s, now) ? 'Only half of what he takes comes off the loan.' : '');
+      show($('borrow'), G.venture(s).shark);
       $('borrow').disabled = !!wait;
       put($('borrow'), wait ? 'Back in ' + clock(wait) : 'Borrow ' + G.money(loan));
+      show($('payshark'), s.shark > 0);
+      $('payshark').disabled = s.cash < 1;
+      put($('payshark'), s.cash >= 1 && s.cash < s.shark ? 'Pay what you have' : 'Pay ' + owed);
+
+      show($('family'), !clear);
+      var fam = G.money(Math.ceil(s.family));
+      put($('family-text'), s.family ? (s.familyOff ? '“You owe us ' + fam + '. Do not ask again.”' : '“You owe us ' + fam + '. You said within half an hour: ' + clock((s.familyDue - now) / 1000) + ' left.”')
+        : s.familyOff ? '“Not after last time.”' : '“We can lend you ' + G.money(G.familyAmount(s)) + '. No interest. Just pay it back within half an hour.”');
+      put($('family-note'), s.familyOff ? 'They will not lend again in this venture.' : s.trust ? 'Paid back in time ' + s.trust + (s.trust === 1 ? ' time.' : ' times.') : '');
+      show($('askfamily'), !s.family && !s.familyOff);
+      put($('askfamily'), 'Borrow ' + G.money(G.familyAmount(s)));
+      show($('payfamily'), s.family > 0);
+      $('payfamily').disabled = s.cash < 1;
+      put($('payfamily'), s.cash >= 1 && s.cash < s.family ? 'Pay what you have' : 'Pay ' + fam);
+
+      var any = false;
+      MORTROWS.forEach(function (mr) {
+        var m = s.mort[mr.b.id], cash = G.mortgageCash(s, mr.b);
+        show(mr.li, !!m || cash >= 1);
+        if (mr.li.hidden) return;
+        any = true;
+        put(mr.sub, m ? 'Earning half. ' + clock((m.due - now) / 1000) + ' left to pay off ' + G.money(m.owe) + '.'
+          : G.money(cash) + ' now, ' + G.money(Math.ceil(cash * G.MORT_BACK)) + ' to pay it off.');
+        put(mr.btn, m ? 'Pay off' : 'Mortgage');
+        mr.btn.disabled = !!m && m.owe > s.cash;
+      });
+      show($('mortgages'), any);
+
+      show($('lending'), clear);
+      if (clear) {
+        var a = s.ask, full = s.lent.length >= G.LEND_SLOTS;
+        put($('ask-text'), a ? a.who + ' asks for ' + G.money(a.amount) + ' and promises ' + G.money(a.back) + ' back in ' + a.secs / 60 + ' minutes.'
+          : full ? 'All three loans are out.' : 'Someone else will ask in ' + clock((s.askAt - now) / 1000) + '.');
+        show($('ask-buttons'), !!a);
+        if (a) { $('lend').disabled = a.amount > s.cash; put($('lend'), 'Lend ' + G.money(a.amount)); }
+        var lk = s.lent.map(function (l) { return l.who + l.back + (l.bad ? 'bad' : clock((l.due - now) / 1000)); }).join('|');
+        if (lk !== lentKey) {
+          lentKey = lk;
+          $('lent').innerHTML = s.lent.map(function (l, i) {
+            return '<li class="row"><div class="row-main"><h3>' + esc(l.who) + '</h3><p class="row-sub">' + (l.bad ? 'Has not paid back the ' + G.money(l.amount) + ' you lent.'
+              : 'Owes you ' + G.money(l.back) + ' in ' + clock((l.due - now) / 1000) + '.') + '</p></div>' +
+              (l.bad ? '<button class="buy" type="button" data-i="' + i + '">Send the collector</button>' : '') + '</li>';
+          }).join('');
+        }
+      }
     }
 
     if (!$('p-sell').hidden) {
@@ -345,7 +430,7 @@
         : 'You can sell now, or stay and earn more first. The longer you stay, the more reputation you leave with.');
       [s.rep + ' · ' + pct(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned']
         .forEach(function (v, i) { put(SELLFACTS[i], v); });
-      ['No. ' + (s.run + 2), G.money(G.nextDebt(s)), G.money(G.nextCash(s)), 'Cash, businesses, managers, training', 'Reputation, perks']
+      ['No. ' + (s.run + 2), G.money(G.nextDebt(s)), G.money(G.nextCash(s)), 'Cash, businesses, managers, training, loans you made', 'Reputation, perks']
         .forEach(function (v, i) { put(NEXTFACTS[i], v); });
       TERMROWS.forEach(function (r) {
         if (r.dl.hidden) return;
@@ -407,6 +492,12 @@
   });
   act('decline', function () { var o = s.offer; if (!G.decline(s, Date.now())) return false; ev('decline', o.kind); });
   act('borrow', function () { if (!G.borrow(s, Date.now())) return false; play('borrow'); ev('borrow', r3(G.loanAmount(s))); });
+  act('payshark', function () { if (!G.payShark(s)) return false; play('pay'); ev('payshark', r3(s.shark)); });
+  act('refi', function () { var owed = s.shark; if (!G.refinance(s)) return false; play('borrow'); ev('refi', r3(owed)); });
+  act('askfamily', function () { if (!G.askFamily(s, Date.now())) return false; play('borrow'); ev('family', r3(s.family)); });
+  act('payfamily', function () { if (!G.payFamily(s)) return false; play('pay'); ev('payfamily', r3(s.family)); });
+  act('lend', function () { var a = s.ask; if (!G.lend(s, Date.now())) return false; play('buy'); ev('lend', a.kind + ',' + r3(a.amount)); });
+  act('pass', function () { var a = s.ask; if (!G.pass(s, Date.now())) return false; ev('pass', a.kind); });
   $('mute').addEventListener('click', function () {
     muted = !muted;
     try { localStorage.setItem(KEY + '.mute', muted ? '1' : '0'); } catch (e) { /* stays for this visit only */ }
@@ -498,7 +589,7 @@
 
   // ---- time ----
   function frame() {
-    var r = G.advance(s, Date.now()), parts = [];
+    var r = G.advance(s, Date.now()), parts = [], kind = '';
     if (r.secs >= 60) {
       parts.push('While you were away for ' + span(r.secs) + ', your businesses earned <b>' + G.money(r.gain) + '</b>' +
         (r.interest >= 1 ? ' and the debt grew by <b>' + G.money(r.interest) + '</b>' : '') + '.' +
@@ -511,13 +602,20 @@
     if (r.voided) parts.push('The collector called off your wager while you were away.');
     if (r.wager) {
       var m = '<b>' + G.money(r.wager.stake) + '</b>';
-      var kind = r.wager.won ? 'won' : 'lost';
+      kind = r.wager.won ? 'won' : 'lost';
       play(kind);
       parts.push(r.wager.won ? (r.wager.debt ? 'Wager won. The collector knocked ' + m + ' off your debt.' : 'Wager won. The collector paid you ' + m + '.')
         : (r.wager.debt ? 'Wager lost. The collector added ' + m + ' to your debt.' : 'Wager lost. You paid the collector ' + m + '.'));
       persist();
     }
-    if (parts.length) note(parts.join(' '), r.wager ? kind : '', r.secs >= 60 ? 15 : 0 || 8);
+    r.events.forEach(function (e) {
+      if (e.type === 'seized') { ev('seized', e.id + ',' + e.n); kind = 'lost'; parts.push('The mortgage ran out. <b>' + e.n + ' ' + esc(e.n === 1 ? G.find(e.id).name.toLowerCase() : G.find(e.id).plural) + '</b> repossessed.'); }
+      if (e.type === 'cutoff') { ev('cutoff'); kind = 'lost'; parts.push('The half hour is up. Family will not lend again in this venture.'); }
+      if (e.type === 'default') { ev('default', e.who); kind = 'lost'; parts.push(esc(e.who) + ' has not paid you back.'); }
+      if (e.type === 'repaid') { ev('repaid', r3(e.amount)); kind = kind || 'won'; parts.push(esc(e.who) + ' paid you back <b>' + G.money(e.amount) + '</b>.'); }
+    });
+    if (r.events.length) { play(kind === 'lost' ? 'lost' : 'buy'); persist(); }
+    if (parts.length) note(parts.join(' '), kind || '', r.secs >= 60 ? 15 : 8);
     draw();
     requestAnimationFrame(frame);
   }

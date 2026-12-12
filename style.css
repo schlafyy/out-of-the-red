@@ -263,8 +263,14 @@ main { contain: paint; }
 .sheet dt:nth-last-of-type(1), .sheet dd:last-child { border-bottom: 0; }
 #sell-facts dd, #next-facts dd { padding-left: 12px; }
 #terms + .btn { margin-top: 16px; }
-#perks .buy { min-width: 92px; align-items: center; justify-content: center; font: 700 16px/1 var(--display); }
+#perks .buy, #morts .buy, #lent .buy { min-width: 92px; align-items: center; justify-content: center; font: 700 16px/1 var(--display); }
 #sell-facts, #next-facts, .sheet { grid-template-columns: auto 1fr; }
 #sell-facts dt, #next-facts dt, .sheet dt { white-space: nowrap; }
 /* four tabs on the narrowest phones */
 @media (max-width: 350px) { .tabs button { padding: 10px 4px; font-size: 14px; } }
+#lent { margin-top: 14px; }
+#lent:empty { display: none; }
+#lent .buy { padding: 0 12px; }
+.say + .note:empty, .note:empty { display: none; }
+#refi { flex-direction: column; align-items: flex-start; gap: 5px; }
+#family .btn { justify-content: center; }
