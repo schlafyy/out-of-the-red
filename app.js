@@ -100,11 +100,11 @@
   function snap() {
     lastSnap = s.stats.secs;
     rec(['s', Math.round(s.stats.secs), r3(s.cash), r3(s.debt), r3(G.income(s)), r3(G.tapValue(s)), s.paid, s.stats.taps, s.tap, s.run, s.rep,
-      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/')].join(','));
+      s.stats.won, s.stats.lost, s.stats.loans, G.BUSINESSES.map(function (b) { return G.owned(s, b.id); }).join('/'), r3(s.pace)].join(','));
   }
   function playLog() {
     return ['# Out of the Red play log. Times are seconds played.',
-      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/'),
+      '# s,time,cash,debt,income/s,tap value,repayments,taps,training,venture,reputation,wagers won,wagers lost,loans,owned ' + G.BUSINESSES.map(function (b) { return b.id; }).join('/') + ',tapping pace',
       '# e,time,event,detail'].concat(plog).join('\n');
   }
   // ---- built once ----

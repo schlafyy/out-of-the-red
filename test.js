@@ -153,7 +153,7 @@ G.settle(c, 1e7, seq([0.1, 0]));
 assert.deepStrictEqual([c.offer.kind, c.offer.id], ['own', 'papers']);
 var can = G.maxBuy(papers, G.owned(c, 'papers'), c.cash);
 assert(can >= 1);
-var budget = c.cash + (G.income(c) + 1.5 * G.tapValue(c)) * 96;
+var budget = c.cash + (G.income(c) + G.tempo(c) * G.tapValue(c)) * 96;
 assert.deepStrictEqual(G.terms(c, c.offer), { target: G.owned(c, 'papers') + G.maxBuy(papers, G.owned(c, 'papers'), budget), secs: 120 });
 assert(G.terms(c, c.offer).target > G.owned(c, 'papers') + can, 'more than you can buy right now');
 // late in the game a cheap business is not a free win: the target grows with what you earn
@@ -177,6 +177,21 @@ G.settle(w, 0, seq([0.9]));
 G.accept(w, 0);
 assert.deepStrictEqual(G.settle(w, 61000, seq([0.9])), { won: false, stake: 300, debt: false });
 assert.strictEqual(w.cash, 0);
+
+// ---- wagers follow the player's own tapping pace ----
+var p = G.newState(0); p.offerAt = 1e15;
+assert.strictEqual(G.tempo(p), 1.5, 'a slow or new player is asked for 1.5 taps a second');
+for (i = 0; i < 150; i++) G.tap(p);
+G.advance(p, 20000);
+near(p.pace, 7.5);
+near(G.tempo(p), 4.5);
+assert.strictEqual(G.terms(p, { kind: 'tap', id: '', stake: 1 }).target, 270);
+for (i = 1; i <= 30; i++) G.advance(p, 20000 + i * 20000); // ten minutes without a tap
+assert.strictEqual(G.tempo(p), 1.5, 'the pace fades');
+p.pace = 50;
+assert.strictEqual(G.tempo(p), 6, 'never more than 6 a second');
+G.advance(p, p.at + 3600000);
+assert.strictEqual(p.paceSecs, 0, 'time away is not measured');
 
 // ---- the journal ----
 var j = G.newState(0); j.offerAt = 1e15; j.at = 4000;
