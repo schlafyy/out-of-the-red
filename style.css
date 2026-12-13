@@ -286,3 +286,38 @@ main { contain: paint; }
 @media (prefers-reduced-motion: reduce) { .dlg[open] { animation: none; } }
 .dlg { margin: auto; }
 a.quiet { display: inline-block; line-height: 44px; }
+
+/* The town at the top of Businesses: an ink drawing made from what you own. Three line weights: outline, detail, hairline.
+   Faces are paper, so a building hides what stands behind it. */
+.town { height: 184px; margin: 0 -18px 4px; overflow: auto; -webkit-overflow-scrolling: touch; border-bottom: 1px solid var(--rule); overscroll-behavior-x: contain; scrollbar-width: none; }
+.town::-webkit-scrollbar { display: none; }
+.town svg { display: block; }
+.town svg * { stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.town .f { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
+.town .f2 { fill: var(--paper-2); }
+.town .dk { fill: var(--ink-soft); }
+.town .w { fill: var(--paper-3, var(--paper-2)); stroke: var(--ink); stroke-width: 1; }
+.town .l { fill: none; stroke: var(--ink); stroke-width: 1; }
+.town .h { fill: none; stroke: var(--ink-soft); stroke-width: 0.8; }
+.town .ground { fill: var(--paper); stroke: var(--rule); stroke-width: 1.6; }
+.town .lot { fill: none; stroke: var(--rule); stroke-width: 1; pointer-events: all; }
+.town .lot.none { stroke-dasharray: 3 5; }
+.town .lot.sel, .town .sea.sel { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: none; }
+.town .selbox { fill: var(--paper-2); stroke: var(--ink); stroke-width: 1.6; }
+.town .road { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 7 9; }
+.town .sea { fill: var(--paper-2); stroke: var(--rule); stroke-width: 1; }
+.town .sign { fill: var(--paper); stroke: var(--red); stroke-width: 1.6; }
+.town .signl { fill: none; stroke: var(--red); stroke-width: 1.2; }
+.town [data-b] { cursor: pointer; }
+.town .smoke { fill: none; stroke: var(--ink-soft); stroke-width: 0.8; animation: smoke 3.9s linear infinite; }
+.town .van { animation: drive 28s linear infinite; }
+.town .bob { animation: bob 2.6s ease-in-out infinite alternate; }
+.town .rise { animation: rise-up 0.5s var(--out) backwards; }
+@keyframes smoke { from { transform: translate(0, 0); opacity: 0.9; } to { transform: translate(7px, -26px); opacity: 0; } }
+@keyframes drive { from { transform: translate(0, 0); } to { transform: translate(384px, 192px); } } /* twelve tiles down the middle road */
+@keyframes bob { from { transform: translateY(0); } to { transform: translateY(1.6px); } }
+@keyframes rise-up { from { transform: translateY(-16px); opacity: 0; } }
+@media (prefers-color-scheme: dark) { .town .lit { fill: oklch(84% 0.11 85); } } /* lamps on after dark */
+@media (prefers-reduced-motion: reduce) { .town .smoke, .town .van, .town .bob, .town .rise { animation: none; } .town .smoke { opacity: 0.6; } }
+.towncard { padding: 10px 0; }
+.town + .towncard[hidden] + .listhead, .towncard + .listhead { margin-top: 12px; }

@@ -36,6 +36,11 @@
 <main>
 
   <div id="p-books" role="tabpanel" aria-labelledby="t-books">
+    <div class="town" id="town" aria-label="Your town: tap a block to pick that business"></div>
+    <div class="row towncard" id="towncard" hidden>
+      <div class="row-main"><h3 id="tc-title"></h3><p class="row-sub" id="tc-sub"></p></div>
+      <button class="buy" id="tc-buy" type="button"><span class="buy-n" id="tc-n"></span><span class="buy-cost" id="tc-cost"></span></button>
+    </div>
     <div class="listhead">
       <h2>Buy</h2>
       <div class="qty" id="qty" role="group" aria-label="How many to buy at once">
@@ -153,8 +158,7 @@
         <button class="btn plain" id="import" type="button">Paste save code</button>
       </div>
     </section>
-    <p class="foot"><a class="quiet" href="town.html">See your town (a preview)</a></p>
-    <p class="foot" style="margin-top:4px"><button class="quiet" id="reset" type="button">Wipe everything and start over</button></p>
+    <p class="foot"><button class="quiet" id="reset" type="button">Wipe everything and start over</button></p>
   </div>
 </main>
 
@@ -174,6 +178,7 @@
 </dialog>
 
 <script src="game.js"></script>
+<script src="town.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

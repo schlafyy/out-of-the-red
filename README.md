@@ -9,6 +9,7 @@ This file is the rules reference. Every number here lives in `game.js`; when a n
 | File | What it holds |
 |---|---|
 | `game.js` | The rules only, no screen code. Loaded by the page and by `test.js`. |
+| `town.js` | The town drawing: isometric SVG made from the save. No rules. |
 | `app.js` | The screen: draws the state, turns taps into actions, sound, play log, self-update. |
 | `index.html`, `style.css` | The page and the ledger look (see `PRODUCT.md`). |
 | `sw.js`, `manifest.webmanifest` | Offline copy and home-screen app. |
@@ -118,6 +119,15 @@ Out of debt, you can sell everything and start the next venture. You lose cash, 
 | Night staff | 4 more hours counted while away | 4 |
 | Good credit | The shark adds 5 points less on top | 4 |
 | Nerve | The collector's stakes are half again as big | 3 |
+
+## The town
+
+The top of the Businesses tab is an isometric ink drawing of what you own, made by `town.js` from the save (no images). How it is drawn is written down in the `isometric-line-town` skill.
+
+- Twelve blocks of six lots, one block per business. Every five copies fills another lot; flats and offices grow taller every 50.
+- Tap a block to pick that business: a card under the town shows what it earns and buys another copy, the same as its line in the list.
+- It reacts to the game: a new building rises and the town slides to it; the collector's car is parked by a business while his wager on it runs (at the town gate for other wagers); the shark's man, in red, stands by your best earner while he takes his cut; a mortgaged business has a red board.
+- It moves a little: a delivery van once you own ten of anything, factory smoke, ships bobbing, lamps in windows in dark mode. None of it with reduced motion.
 
 ## Play log
 

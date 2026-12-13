@@ -1,63 +1,6 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Your town · Out of the Red</title>
-<meta name="theme-color" content="#e0f3e3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#161d1a" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<style>
-  /* A preview: the town your businesses make, drawn from the save. It changes nothing in the game. */
-  body { padding-bottom: 32px; }
-  .town-top { padding: 18px 18px 0; }
-  .town-top a { display: inline-block; min-height: 44px; padding: 12px 0; color: var(--ink-soft); text-underline-offset: 3px; }
-  .town-top h1 { font: 700 34px/1.05 var(--display); letter-spacing: -0.01em; }
-  .town-top p { margin-top: 6px; color: var(--ink-soft); }
-  .town-top b { color: var(--ink); font: 700 17px/1 var(--display); }
-  .map { margin-top: 14px; overflow: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  .map svg { display: block; margin: 0 auto; }
-  /* Three line weights: outline, detail, hairline. Faces are paper, so a building hides what stands behind it. */
-  .map svg * { stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-  .f { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
-  .f2 { fill: var(--paper-2); }
-  .w { fill: var(--paper-3, var(--paper-2)); stroke: var(--ink); stroke-width: 1; }
-  .l { fill: none; stroke: var(--ink); stroke-width: 1; }
-  .h { fill: none; stroke: var(--ink-soft); stroke-width: 0.8; }
-  .ground { fill: var(--paper); stroke: var(--rule); stroke-width: 1.6; }
-  .lot { fill: none; stroke: var(--rule); stroke-width: 1; }
-  .lot.none { stroke-dasharray: 3 5; }
-  .road { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 7 9; }
-  .sea { fill: var(--paper-2); stroke: var(--rule); stroke-width: 1; }
-  .sign { fill: var(--paper); stroke: var(--red); stroke-width: 1.6; }
-  .signl { fill: none; stroke: var(--red); stroke-width: 1.2; }
-  .key { margin: 0; padding: 4px 18px 0; list-style: none; }
-  .key li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
-  .key span { color: var(--ink-soft); }
-  .key b { font: 700 17px/1.3 var(--display); text-align: right; }
-  .key .m { color: var(--red); }
-  .town-note { padding: 14px 18px 0; color: var(--ink-soft); font-size: 14px; }
-</style>
-</head>
-<body>
-<header class="town-top">
-  <a href="./">Back to the ledger</a>
-  <h1>Your town</h1>
-  <p id="sub"></p>
-</header>
-<div class="map" id="map" role="img" aria-label="A drawing of the town your businesses make"></div>
-<ul class="key" id="key"></ul>
-<p class="town-note">A preview. It is drawn from your game and changes nothing in it. Slide the drawing sideways to see the rest.</p>
-
-<script src="game.js"></script>
-<script>
-(function () {
-  var G = window.Game, stored = null;
-  try { stored = localStorage.getItem('outofthered.save'); } catch (e) { /* private mode: an empty town */ }
-  var s = G.load(stored, Date.now());
-  var $ = function (id) { return document.getElementById(id); };
-
+// The town: an isometric ink drawing of the businesses owned, made from the save. No game rules here.
+// How it is drawn, and the checks for changing it, are in the isometric-line-town skill.
+(function (root) {
   // ---- 2:1 projection: grid (x, y) on the ground, z up. One tile is 64 wide and 32 tall; one unit of height is 32. ----
   var HW = 32, HH = 16, Z = 32, out = [];
   function P(x, y, z) { return [(x - y) * HW, (x + y) * HH - (z || 0) * Z]; }
@@ -67,10 +10,11 @@
   function dot(p, r, cls) { out.push('<circle class="' + (cls || 'l') + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + r + '"/>'); }
   // A box seen from the front corner: left face (y = y1), right face (x = x1, tinted) and top.
   // Returns one function per face that maps (u, v), each 0 to 1, onto it, for doors, windows and signs.
-  function box(x0, y0, x1, y1, z0, z1) {
-    poly([P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], 'f');
-    poly([P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)], 'f f2');
-    poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], 'f');
+  function box(x0, y0, x1, y1, z0, z1, cls) {
+    cls = cls ? ' ' + cls : '';
+    poly([P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], 'f' + cls);
+    poly([P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)], 'f f2' + cls);
+    poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], 'f' + cls);
     return {
       L: function (u, v) { return P(x0 + (x1 - x0) * u, y1, z0 + (z1 - z0) * v); },
       R: function (u, v) { return P(x1, y1 - (y1 - y0) * u, z0 + (z1 - z0) * v); },
@@ -138,7 +82,7 @@
     },
     shop: function (x, y, v) {
       var x0 = x + 0.12, x1 = x + 0.88, y1 = y + 0.84, b = box(x0, y + 0.12, x1, y1, 0, 0.64);
-      rect(b.L, 0.1, 0, 0.3, 0.52); rect(b.L, 0.4, 0.18, 0.9, 0.52);
+      rect(b.L, 0.1, 0, 0.3, 0.52); rect(b.L, 0.4, 0.18, 0.9, 0.52, 'w lit');
       rect(b.R, 0.15, 0.2, 0.85, 0.52);
       poly([P(x0, y1, 0.46), P(x1, y1, 0.46), P(x1, y1 + 0.2, 0.36), P(x0, y1 + 0.2, 0.36)], 'f'); // the awning
       for (var i = 1; i < 6; i++) line([P(x0 + (x1 - x0) * i / 6, y1, 0.46), P(x0 + (x1 - x0) * i / 6, y1 + 0.2, 0.36)], 'h');
@@ -156,7 +100,9 @@
       var h = 1.1 + 0.25 * Math.floor(v * 3) + 0.3 * lvl, floors = Math.round(h / 0.27), b = box(x + 0.18, y + 0.18, x + 0.82, y + 0.82, 0, h);
       for (var f = 0; f < floors; f++) {
         var v0 = (f + 0.3) / floors, v1 = (f + 0.75) / floors;
-        [0.12, 0.42, 0.72].forEach(function (u) { rect(b.L, u, v0, u + 0.18, v1); rect(b.R, u, v0, u + 0.18, v1); });
+        [0.12, 0.42, 0.72].forEach(function (u, c) {
+          rect(b.L, u, v0, u + 0.18, v1, rnd(v * 50 + f * 7 + c) > 0.55 ? 'w lit' : 'w'); rect(b.R, u, v0, u + 0.18, v1, rnd(v * 90 + f * 5 + c) > 0.6 ? 'w lit' : 'w');
+        });
       }
       tube(x + 0.62, y + 0.4, 0.09, h, h + 0.16);
       box(x + 0.26, y + 0.5, x + 0.44, y + 0.68, h, h + 0.1);
@@ -193,6 +139,8 @@
       [0.25, 0.5, 0.75].forEach(function (u) { line([b.L(u, 0.36), b.L(u, 0.66)], 'h'); });
       rect(b.R, 0.35, 0, 0.65, 0.6);
       tube(x + 0.2, y + 0.3, 0.06, z, z + 0.5 + 0.15 * v);
+      var top = P(x + 0.2, y + 0.3, z + 0.56 + 0.15 * v);
+      [0, 1, 2].forEach(function (i) { out.push('<circle class="smoke" style="animation-delay:' + (-i * 1.3 - v * 3).toFixed(1) + 's" cx="' + top[0].toFixed(1) + '" cy="' + top[1].toFixed(1) + '" r="3"/>'); });
       for (var i = 0; i < 3; i++) { // a sawtooth roof: glass on the upright side
         var xa = x0 + (x1 - x0) * i / 3, xb = x0 + (x1 - x0) * (i + 1) / 3;
         poly([P(xa, y0, z), P(xb, y0, z + r), P(xb, y1, z + r), P(xa, y1, z)], 'f');
@@ -218,45 +166,87 @@
     dot(P(x + 0.07, y, 0.44 + 0.06 * v), 3.5, 'f');
   }
 
+  // A small vehicle: the collector's car is dark, the delivery van is paper.
+  function car(x, y, dark) {
+    var b = box(x, y, x + 0.5, y + 0.24, 0.05, 0.18, dark ? 'dk' : '');
+    box(x + 0.1, y + 0.02, x + 0.36, y + 0.22, 0.18, 0.29, dark ? 'dk' : '');
+    dot(b.L(0.2, -0.2), 2.6, 'f'); dot(b.L(0.8, -0.2), 2.6, 'f');
+  }
+  function van(x, y) {
+    var b = box(x, y, x + 0.5, y + 0.26, 0.06, 0.34);
+    box(x + 0.5, y + 0.02, x + 0.66, y + 0.24, 0.06, 0.24);
+    line([b.L(0.1, 0.5), b.L(0.9, 0.5)], 'h');
+    dot(b.L(0.2, -0.16), 2.6, 'f'); dot(b.L(1.1, -0.16), 2.6, 'f');
+  }
+  // The shark's man, in the red of what you owe.
+  function man(x, y) {
+    line([P(x, y, 0), P(x, y, 0.3)], 'signl');
+    line([P(x - 0.06, y + 0.06, 0.2), P(x, y, 0.26), P(x + 0.06, y - 0.06, 0.2)], 'signl');
+    dot(P(x, y, 0.37), 2.8, 'sign');
+  }
+
   // ---- the plan: twelve blocks of 3 x 2 lots, three across and four deep, with roads between ----
-  var SIZE = 13, PER = 5, things = [];
-  poly([P(0, 0), P(SIZE, 0), P(SIZE, SIZE), P(0, SIZE)], 'ground');
-  [0, 3, 6, 9, 12].forEach(function (y) { line([P(0.3, y + 0.5), P(SIZE - 0.3, y + 0.5)], 'road'); });
-  [0, 4, 8, 12].forEach(function (x) { line([P(x + 0.5, 0.3), P(x + 0.5, SIZE - 0.3)], 'road'); });
-  G.BUSINESSES.forEach(function (b, k) {
-    var have = G.owned(s, b.id), shown = Math.min(6, Math.ceil(have / PER)), lvl = Math.min(4, Math.floor(have / 50));
-    for (var i = 0; i < 6; i++) (function (i) {
-      var x = 1 + (k % 3) * 4 + i % 3, y = 1 + Math.floor(k / 3) * 3 + Math.floor(i / 3), seed = rnd(k * 31 + i * 7 + 1);
-      things.push({ depth: x + y, x: x, draw: function () {
-        var sea = b.id === 'ships' && have > 0;
-        poly([P(x + 0.04, y + 0.04), P(x + 0.96, y + 0.04), P(x + 0.96, y + 0.96), P(x + 0.04, y + 0.96)], sea ? 'sea' : have ? 'lot' : 'lot none');
-        if (sea) [0.25, 0.75].forEach(function (d) { line([P(x + 0.15, y + d), P(x + 0.3, y + d - 0.04), P(x + 0.45, y + d)], 'h'); });
-        if (i < shown) DRAW[b.id](x, y, seed, lvl);
-        if (i === 5 && s.mort[b.id]) { // a red board on the corner lot of a mortgaged business
-          line([P(x + 0.92, y + 0.98, 0), P(x + 0.92, y + 0.98, 0.5)], 'signl');
-          poly([P(x + 0.62, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.28), P(x + 0.62, y + 0.98, 0.28)], 'sign');
-          line([P(x + 0.68, y + 0.98, 0.42), P(x + 0.92, y + 0.98, 0.42)], 'signl'); line([P(x + 0.68, y + 0.98, 0.35), P(x + 0.84, y + 0.98, 0.35)], 'signl');
-        }
-      } });
-    }(i));
-  });
-  for (var t = 0; t < 14; t++) (function (t) { // trees along the two back edges
-    var edge = t % 2, at = 0.8 + Math.floor(t / 2) * 1.9, x = edge ? 0.25 : at, y = edge ? at : 0.25;
-    things.push({ depth: x + y, x: x, draw: function () { tree(x, y, rnd(t + 50)); } });
-  }(t));
-  things.sort(function (a, b) { return a.depth - b.depth || a.x - b.x; }).forEach(function (th) { th.draw(); }); // back to front
-
-  var W = SIZE * HW * 2 + 24, top = 96, H = SIZE * HH * 2 + top + 16;
-  $('map').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="' + (-W / 2) + ' ' + (-top) + ' ' + W + ' ' + H + '">' + out.join('') + '</svg>';
-  $('map').scrollLeft = (W - $('map').clientWidth) / 2;
-
-  var owned = G.BUSINESSES.filter(function (b) { return G.owned(s, b.id); });
-  $('sub').innerHTML = owned.length ? 'Venture no. ' + (s.run + 1) + ' · <b>' + G.money(G.income(s), true) + '</b> a second' : 'Nothing built yet. Buy a business and it appears here.';
-  $('key').innerHTML = owned.map(function (b) {
-    var n = G.owned(s, b.id);
-    return '<li><span>' + (n === 1 ? b.name : b.plural.charAt(0).toUpperCase() + b.plural.slice(1)) + (s.mort[b.id] ? ' <span class="m">· mortgaged</span>' : '') + '</span><b>' + n + '</b></li>';
-  }).join('');
-}());
-</script>
-</body>
-</html>
+  var SIZE = 13, PER = 5, K = 0.8, VAN_SECS = 28;
+  function shown(have) { return Math.min(6, Math.ceil(have / PER)); }
+  function level(have) { return Math.min(4, Math.floor(have / 50)); }
+  function corner(k) { return [1 + (k % 3) * 4, 1 + Math.floor(k / 3) * 3]; }
+  // o.sel: the business picked; o.fresh[id]: the first lot that was just built on; o.car: a business id, or '' for the
+  // town gate, or null; o.man: a business id or null; o.t: seconds, so the van resumes where it was.
+  function draw(G, s, o) {
+    out = [];
+    var things = [], centers = {};
+    poly([P(0, 0), P(SIZE, 0), P(SIZE, SIZE), P(0, SIZE)], 'ground');
+    [0, 3, 6, 9, 12].forEach(function (y) { line([P(0.3, y + 0.5), P(SIZE - 0.3, y + 0.5)], 'road'); });
+    [0, 4, 8, 12].forEach(function (x) { line([P(x + 0.5, 0.3), P(x + 0.5, SIZE - 0.3)], 'road'); });
+    var head = out; // the ground is drawn first, the rest in order of depth
+    function thing(x, y, fn) { things.push({ x: x, y: y, fn: fn }); }
+    var total = 0;
+    G.BUSINESSES.forEach(function (b, k) {
+      var have = G.owned(s, b.id), n = shown(have), lvl = level(have), c = corner(k);
+      total += have;
+      centers[b.id] = P(c[0] + 1.5, c[1] + 1, 0.3);
+      if (o.sel === b.id) thing(c[0] - 0.5, c[1] - 0.5, function () { // an ink line round the picked block
+        poly([P(c[0] - 0.08, c[1] - 0.08), P(c[0] + 3.08, c[1] - 0.08), P(c[0] + 3.08, c[1] + 2.08), P(c[0] - 0.08, c[1] + 2.08)], 'selbox');
+      });
+      for (var i = 0; i < 6; i++) (function (i) {
+        var x = c[0] + i % 3, y = c[1] + Math.floor(i / 3), seed = rnd(k * 31 + i * 7 + 1);
+        thing(x, y, function () {
+          var sea = b.id === 'ships' && have > 0;
+          out.push('<g data-b="' + b.id + '">');
+          poly([P(x + 0.04, y + 0.04), P(x + 0.96, y + 0.04), P(x + 0.96, y + 0.96), P(x + 0.04, y + 0.96)], (sea ? 'sea' : have ? 'lot' : 'lot none') + (o.sel === b.id ? ' sel' : ''));
+          if (sea) [0.25, 0.75].forEach(function (d) { line([P(x + 0.15, y + d), P(x + 0.3, y + d - 0.04), P(x + 0.45, y + d)], 'h'); });
+          if (i < n) {
+            var isNew = o.fresh && o.fresh[b.id] !== undefined && i >= o.fresh[b.id];
+            out.push('<g class="' + (isNew ? 'rise' : b.id === 'ships' ? 'bob' : '') + '" style="animation-delay:' + (isNew ? (i - o.fresh[b.id]) * 0.12 : -seed * 3).toFixed(2) + 's">');
+            DRAW[b.id](x, y, seed, lvl);
+            out.push('</g>');
+          }
+          if (i === 5 && s.mort[b.id]) { // a red board on the corner lot of a mortgaged business
+            line([P(x + 0.92, y + 0.98, 0), P(x + 0.92, y + 0.98, 0.5)], 'signl');
+            poly([P(x + 0.62, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.28), P(x + 0.62, y + 0.98, 0.28)], 'sign');
+            line([P(x + 0.68, y + 0.98, 0.42), P(x + 0.92, y + 0.98, 0.42)], 'signl'); line([P(x + 0.68, y + 0.98, 0.35), P(x + 0.84, y + 0.98, 0.35)], 'signl');
+          }
+          out.push('</g>');
+        });
+      }(i));
+      // on the road in front of the block: the collector's car while his wager on it runs, the shark's man while he takes his cut
+      if (o.car === b.id) thing(c[0] + 0.7, c[1] + 2.3, function () { car(c[0] + 0.7, c[1] + 2.3, true); });
+      if (o.man === b.id) thing(c[0] + 2.3, c[1] + 2.45, function () { man(c[0] + 2.3, c[1] + 2.45); });
+    });
+    if (o.car === '') thing(5.3, 12.35, function () { car(5.3, 12.35, true); });
+    if (total >= 10) thing(0.4, 6.37, function () { // a delivery van along the middle road, once there is something to deliver
+      out.push('<g class="van" style="animation-delay:' + (-((o.t || 0) % VAN_SECS)).toFixed(1) + 's">'); van(0.4, 6.37); out.push('</g>');
+    });
+    for (var t = 0; t < 14; t++) (function (t) { // trees along the two back edges
+      var edge = t % 2, at = 0.8 + Math.floor(t / 2) * 1.9, x = edge ? 0.25 : at, y = edge ? at : 0.25;
+      thing(x, y, function () { tree(x, y, rnd(t + 50)); });
+    }(t));
+    // Back to front. Row first, then column: valid because nothing leaves its lot, and it lets the roads between rows carry traffic.
+    things.sort(function (a, b) { return a.y - b.y || a.x - b.x; }).forEach(function (th) { th.fn(); });
+    var W = SIZE * HW * 2 + 24, top = 96, H = SIZE * HH * 2 + top + 16;
+    Object.keys(centers).forEach(function (id) { centers[id] = [(centers[id][0] + W / 2) * K, (centers[id][1] + top) * K]; });
+    return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + W * K + '" height="' + H * K + '" viewBox="' + (-W / 2) + ' ' + (-top) + ' ' + W + ' ' + H + '">' + head.join('') + '</svg>',
+      centers: centers, width: W * K, height: H * K };
+  }
+  root.Town = { draw: draw, shown: shown, level: level, HW: HW, HH: HH, VAN_SECS: VAN_SECS };
+}(this));

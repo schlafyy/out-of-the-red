@@ -235,6 +235,42 @@
     persist();
     draw();
   });
+  // ---- the town at the top of Businesses: tap a block to pick that business ----
+  var T = window.Town, townKey = '', townSel = null, townAt = null, townCenters = {};
+  var townShown = {};
+  G.BUSINESSES.forEach(function (b) { townShown[b.id] = T.shown(G.owned(s, b.id)); });
+  function townTo(id, smooth) {
+    var c = townCenters[id], box = $('town');
+    if (c) box.scrollTo({ left: c[0] - box.clientWidth / 2, top: c[1] - box.clientHeight / 2, behavior: smooth && !calm ? 'smooth' : 'auto' });
+  }
+  function drawTown(now) {
+    var fresh = {}, any = null, best = null, top = 0;
+    G.BUSINESSES.forEach(function (b) {
+      var n = T.shown(G.owned(s, b.id)), inc = G.businessIncome(s, b);
+      if (n > townShown[b.id]) { fresh[b.id] = townShown[b.id]; any = b.id; }
+      townShown[b.id] = n;
+      if (inc > top) { top = inc; best = b.id; }
+    });
+    var car = s.wager ? (s.wager.kind === 'own' ? s.wager.id : '') : null, man = G.garnishing(s, now) ? best : null;
+    var key = G.BUSINESSES.map(function (b) { return townShown[b.id] + '.' + T.level(G.owned(s, b.id)) + (G.owned(s, b.id) ? 'o' : '') + (s.mort[b.id] ? 'm' : ''); }).join(',') + '|' + townSel + '|' + car + '|' + man;
+    if (key === townKey) return;
+    var first = !townKey, r = T.draw(G, s, { sel: townSel, fresh: fresh, car: car, man: man, t: now / 1000 });
+    townKey = key; townCenters = r.centers;
+    $('town').innerHTML = r.svg;
+    if (first) { // open on what you own
+      var mine = G.BUSINESSES.filter(function (b) { return G.owned(s, b.id); });
+      townTo((mine[Math.floor((mine.length - 1) / 2)] || G.BUSINESSES[0]).id);
+    } else if (any) townTo(any, true); // follow the building that just went up
+  }
+  $('town').addEventListener('click', function (e) {
+    var g = e.target.closest && e.target.closest('[data-b]'), id = g && g.getAttribute('data-b');
+    townSel = id && id !== townSel ? id : null;
+    draw();
+  });
+  $('tc-buy').addEventListener('click', function () {
+    var r = rows.filter(function (x) { return x.b.id === townSel; })[0];
+    if (r && !r.li.hidden) r.btn.click();
+  });
   function task(w) {
     return w.kind === 'own' ? 'Own ' + w.target + ' ' + (w.target === 1 ? G.find(w.id).name.toLowerCase() : G.find(w.id).plural)
       : w.kind === 'cash' ? 'Earn ' + G.money(w.target) + ' in total' : 'Earn ' + G.money(w.target) + ' from shifts alone';
@@ -292,6 +328,8 @@
     $('t-sell').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
 
     if (!$('p-books').hidden) {
+      drawTown(now);
+      show($('towncard'), !!townSel);
       var top = -1; // the last business owned; the next two are shown as what to aim for
       G.BUSINESSES.forEach(function (b, i) { if (G.owned(s, b.id)) top = i; });
       rows.forEach(function (r, i) {
@@ -305,7 +343,10 @@
           return;
         }
         show(r.li, i - 1 <= top + 2);
-        if (r.li.hidden) return;
+        if (r.li.hidden) {
+          if (b.id === townSel) { put($('tc-title'), 'An empty block'); put($('tc-sub'), 'Nothing is built here yet.'); show($('tc-buy'), false); }
+          return;
+        }
         var have = G.owned(s, b.id), next = G.nextMilestone(have), most = G.afford(s, b), mgr = s.mgr[b.id];
         r.amount = qty === 'max' ? Math.max(1, most) : +qty;
         var title = b.name + (have ? '<span class="count">×' + have + '</span>' : '');
@@ -324,6 +365,13 @@
         r.btn.disabled = most < r.amount;
         var fill = Math.floor(Math.min(100, 100 * s.cash / G.price(s, b, r.amount)));
         if (r.fill !== fill) { r.fill = fill; r.btn.style.setProperty('--p', fill + '%'); }
+        if (b.id === townSel) { // the picked block's card mirrors its line in the list
+          if ($('tc-title').innerHTML !== title) $('tc-title').innerHTML = title;
+          put($('tc-sub'), r.sub.textContent); put($('tc-n'), r.n.textContent); put($('tc-cost'), r.cost.textContent);
+          show($('tc-buy'), true);
+          $('tc-buy').disabled = r.btn.disabled;
+          $('tc-buy').style.setProperty('--p', fill + '%');
+        }
       });
     }
 
@@ -659,7 +707,7 @@
   // back to the front it compares the game's files with the ones it started from, and reloads if they changed.
   var started = null;
   function fingerprint() {
-    return Promise.all(['index.html', 'style.css', 'game.js', 'app.js'].map(function (f) {
+    return Promise.all(['index.html', 'style.css', 'game.js', 'town.js', 'app.js'].map(function (f) {
       return fetch(f, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(f); return r.text(); });
     })).then(function (texts) {
       var all = texts.join(''), h = 5381;

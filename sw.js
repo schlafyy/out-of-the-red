@@ -1,6 +1,6 @@
 // Offline copy. Network first, so a new version shows as soon as there is a connection; the cache answers without one.
 var CACHE = 'outofthered-1';
-var FILES = ['./', 'index.html', 'style.css', 'game.js', 'app.js', 'town.html', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png',
+var FILES = ['./', 'index.html', 'style.css', 'game.js', 'app.js', 'town.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png',
   'fonts/zilla-slab-500-latin.woff2', 'fonts/zilla-slab-700-latin.woff2', 'fonts/public-sans-latin.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
