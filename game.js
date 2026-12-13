@@ -74,7 +74,7 @@
   function afford(s, b, cash) { return maxBuy(b, owned(s, b.id), cash === undefined ? s.cash : cash, priceMult(s, b)); }
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
-    return { cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
+    return { v: 2, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
       terms: 'standard', perks: {}, mgr: {},
       shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0,
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
@@ -476,6 +476,8 @@
     PERKS.forEach(function (p) { var l = Math.floor(num(d.perks && d.perks[p.id], p.max)); if (l) s.perks[p.id] = l; });
     BUSINESSES.forEach(function (b) { var k = d.mgr && d.mgr[b.id]; if (k === 'f' || k === 'b') s.mgr[b.id] = k; });
     s.rep = Math.floor(num(d.rep, 1e9));
+    // saves from before reputation was reined in: what they hold is recounted the new way (337 becomes 61)
+    if (d.v !== 2) s.rep = Math.floor(REP_K * Math.cbrt(s.rep * s.rep / 4) + 1e-9);
     BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.owned && d.owned[b.id], 5000)); if (n) s.owned[b.id] = n; });
     // saves from before interest had no debt: it was the instalments still to pay
     s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);

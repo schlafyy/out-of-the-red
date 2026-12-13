@@ -437,4 +437,11 @@ var sold = G.newState(0); sold.debt = 0; sold.paid = 10; sold.runEarned = 4e6; s
 G.sell(sold, 0);
 assert.deepStrictEqual([sold.trust, sold.familyOff, sold.refi, sold.mort, sold.lent, sold.shark], [0, false, 0, {}, [], 0]);
 
+// reputation earned under the old formula is recounted once, when an old save loads
+assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).rep, 61);
+var kept = G.load(JSON.stringify({ v: 2, earned: 5, owned: {}, rep: 337 }), 1);
+assert.strictEqual(kept.rep, 337);
+assert.strictEqual(G.load(G.save(kept), 1).rep, 337, 'and only once');
+assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).perks.seed, 3);
+
 console.log('game rules ok');
