@@ -203,10 +203,11 @@ v.runEarned = 4e6; v.earned = 4e6; v.cash = 5000; v.owned.papers = 30; v.tap = 2
 assert.strictEqual(G.repGain(v), 0, 'not while in debt');
 assert.strictEqual(G.sell(v, 0), false);
 v.debt = 0; v.paid = 10;
-assert.strictEqual(G.repGain(v), 4);
+assert.strictEqual(G.repGain(v), 3, 'twice the cube root of 4 debts earned');
+v.runEarned = 34e9; assert.strictEqual(G.repGain(v), 64, 'a night in the black is worth more, not 369 points'); v.runEarned = 4e6;
 assert.strictEqual(G.nextDebt(v), 5000000);
 assert.strictEqual(G.sell(v, 0), true);
-assert.deepStrictEqual([v.rep, v.run, v.debt, v.cash, v.paid, v.tap, v.owned, v.earned], [4, 1, 5000000, 0, 0, 0, {}, 4e6]);
+assert.deepStrictEqual([v.rep, v.run, v.debt, v.cash, v.paid, v.tap, v.owned, v.earned], [3, 1, 5000000, 0, 0, 0, {}, 4e6]);
 assert.strictEqual(G.payment(v), 5000, 'instalments grow with the debt');
 assert.strictEqual(G.instalment(v, 9), 1810000);
 // out of debt a wager never stakes more than the cash you hold
@@ -214,7 +215,7 @@ var rich = G.newState(0); rich.debt = 0; rich.paid = 10; rich.owned.studio = 50;
 G.settle(rich, 0, seq([0.9]));
 assert.strictEqual(rich.offer.stake, 12345);
 assert.strictEqual(G.loanAmount(v), 2500);
-near(G.tapValue(v), 1.4, 'reputation pays 10% a point');
+near(G.tapValue(v), 1.3, 'reputation pays 10% a point');
 
 // ---- managers ----
 var m = G.newState(0); m.offerAt = 1e15;
@@ -252,11 +253,12 @@ assert.strictEqual(G.perk(q, 'nerve'), 3, 'perks have a top level');
 q.debt = 0; q.shark = 0; q.paid = 10; q.runEarned = 4e6; q.owned.papers = 20; q.mgr.papers = 'f';
 var repBefore = q.rep;
 assert.strictEqual(G.sell(q, 5000, 'nocredit'), true);
-assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 4, 5000, {}, 5000000]);
+assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 3, 5000, {}, 5000000]);
 assert.strictEqual(G.borrow(q, 1e9), false, 'no loans on these terms');
 assert.strictEqual(G.price(q, papers, 1), Math.ceil(0.85 * 15));
 q.debt = 0; q.paid = 10; q.runEarned = 4e6;
-assert.strictEqual(G.repGain(q), 5, 'a quarter more reputation');
+assert.strictEqual(G.repGain(q), 2, 'counted against the bigger debt: 2 x cbrt(0.8) x 1.25');
+q.runEarned = 40e6; assert.strictEqual(G.repGain(q), 5, 'a quarter more reputation than the 4 of standard terms');
 G.sell(q, 5000, 'hardmoney'); q.paid = 1;
 near(G.interest(q), q.debt * 0.05 / 3600);
 near(G.tapValue(q), 1.2 * (1 + 0.1 * q.rep));
@@ -305,7 +307,7 @@ assert.strictEqual(G.money(4567890123), '$4.56B');
 assert(/e/.test(G.money(1e40)));
 // ---- the terms written out for the Sell up page ----
 var ts = G.newState(0); ts.debt = 0; ts.paid = 10; ts.runEarned = 1e6; // repGain 2 on standard terms
-assert.strictEqual(G.nextRepAt(ts), 2250000, 'the third point comes at 9 x 250,000');
+near(G.nextRepAt(ts), 3375000, 'the third point comes at 1.5 cubed debts');
 ts.runEarned = G.nextRepAt(ts); assert.strictEqual(G.repGain(ts), 3);
 ts.perks.seed = 2; assert.strictEqual(G.nextCash(ts), 20000);
 var sheet = function (id) { var o = {}; G.termSheet(ts, G.TERMS.filter(function (t) { return t.id === id; })[0]).forEach(function (r) { o[r.label] = r; }); return o; };

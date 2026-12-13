@@ -6,7 +6,9 @@
   var DEBT_GROWTH = 5; // each new venture starts with five times the debt of the last
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
-  var REP_BONUS = 0.1, REP_UNIT = 250000; // reputation from selling up: +10% each, sqrt(earned / 250,000) points
+  // Reputation from selling up: +10% each. Twice the cube root of what the venture earned, counted in multiples of the debt it began with.
+  // (It was sqrt(earned / 250,000): one night in the black gave 369 points, x38 on everything, against a debt only x5 bigger.)
+  var REP_BONUS = 0.1, REP_K = 2;
   var OFFER_WAIT = 150; // seconds between the collector's wagers
   var GROWTH = 1.15; // each copy of a business costs 15% more than the last
   var MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400]; // owning this many doubles that business
@@ -376,11 +378,12 @@
   }
 
   // ---- selling up: a bigger venture, with reputation that lasts ----
-  function repGain(s) { return clear(s) ? Math.floor(Math.sqrt(s.runEarned / REP_UNIT) * T(s).rep) : 0; }
+  function repRaw(s) { return REP_K * Math.cbrt(s.runEarned / (BASE_DEBT * scale(s))) * T(s).rep + 1e-9; }
+  function repGain(s) { return clear(s) ? Math.floor(repRaw(s)) : 0; }
   function nextDebt(s) { return BASE_DEBT * scale(s) * DEBT_GROWTH; }
   function nextCash(s) { return seedCash(s) * DEBT_GROWTH; }
   // What this venture must have earned for the next point of reputation.
-  function nextRepAt(s) { var n = Math.floor(Math.sqrt(s.runEarned / REP_UNIT) * T(s).rep) + 1; return REP_UNIT * Math.pow(n / T(s).rep, 2); }
+  function nextRepAt(s) { return BASE_DEBT * scale(s) * Math.pow((Math.floor(repRaw(s)) + 1) / (REP_K * T(s).rep), 3); }
   // The terms written out line by line for the venture that would follow this one. `diff` marks a line that departs from standard terms.
   function termSheet(s, t) {
     var debt = nextDebt(s), secs = OFFER_WAIT * t.wait, o = TERMS[0];
