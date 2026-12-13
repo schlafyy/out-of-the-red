@@ -76,7 +76,7 @@
   function newState(now) {
     return { v: 2, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
       terms: 'standard', perks: {}, mgr: {},
-      shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0,
+      shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0, shut: {}, past: [],
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
@@ -123,6 +123,7 @@
     s.cash -= price;
     var was = doubles(owned(s, id));
     s.owned[id] = owned(s, id) + n;
+    if (owned(s, id) >= s.shut[id]) delete s.shut[id]; // rebuilt to what it was before the bank took its half
     if (doubles(owned(s, id)) > was) entry(s, owned(s, id) + ' ' + b.plural + ': they now earn double');
     return true;
   }
@@ -402,11 +403,13 @@
       ['Reputation at the end', vs(t.rep), t.rep !== o.rep],
     ].map(function (r) { return { label: r[0], value: r[1], diff: r[2] }; });
   }
+  var PAST_MAX = 12;
   function sell(s, now, terms) {
     var got = repGain(s), next = TERMS.filter(function (t) { return t.id === terms; })[0] || TERMS[0];
     if (got < 1) return false;
     s.rep += got;
     s.run++;
+    s.past = s.past.concat(s.terms).slice(-PAST_MAX); s.shut = {}; // the terms each venture was run on: the town puts up a monument for each
     s.cash = seedCash(s); s.runEarned = 0; s.owned = {}; s.mgr = {}; s.tap = 0; s.paid = 0; s.terms = next.id;
     s.debt = BASE_DEBT * scale(s);
     entry(s, 'Sold up: venture no. ' + (s.run + 1) + ' begins', '+' + got + ' reputation');
@@ -449,6 +452,7 @@
     Object.keys(s.mort).forEach(function (id) {
       if (now < s.mort[id].due) return;
       var lost = Math.ceil(owned(s, id) / 2);
+      s.shut[id] = Math.max(s.shut[id] || 0, owned(s, id)); // the town keeps the lots boarded up until you own this many again
       s.owned[id] = owned(s, id) - lost;
       delete s.mort[id];
       entry(s, 'Repossessed: ' + lost + ' ' + (lost === 1 ? find(id).name.toLowerCase() : find(id).plural), '', true);
@@ -488,6 +492,11 @@
       var m = d.mort && d.mort[b.id];
       if (m && typeof m === 'object' && num(m.owe, 1e300) && s.owned[b.id]) s.mort[b.id] = { owe: num(m.owe, 1e300), due: num(m.due, now + MORT_SECS * 1000) };
     });
+    BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.shut && d.shut[b.id], 5000)); if (n > owned(s, b.id)) s.shut[b.id] = n; });
+    // ventures sold before the town kept count are taken as run on standard terms
+    var past = (Array.isArray(d.past) ? d.past : []).filter(function (id) { return TERMS.some(function (t) { return t.id === id; }); });
+    while (past.length < s.run) past.unshift('standard');
+    s.past = past.slice(-Math.min(PAST_MAX, s.run));
     var loan = function (l, out) {
       if (!l || typeof l !== 'object' || !borrower(l.kind) || typeof l.who !== 'string' || !num(l.amount, 1e300)) return null;
       var r = { kind: l.kind, who: l.who.slice(0, 40), amount: num(l.amount, 1e300), back: num(l.back, 1e300) };

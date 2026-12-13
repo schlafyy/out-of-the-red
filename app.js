@@ -240,11 +240,15 @@
 
   // ---- the town at the top of Businesses: tap a block to pick that business ----
   var T = window.Town, townKey = '', townSel = null, townAt = null, townCenters = {};
+  var ZOOM_MIN = 0.55, ZOOM_MAX = 2, zoom = 1;
+  try { zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +localStorage.getItem(KEY + '.zoom') || 1)); } catch (e) { /* no storage: the usual size */ }
   var townShown = {};
   G.BUSINESSES.forEach(function (b) { townShown[b.id] = T.shown(G.owned(s, b.id)); });
+  var townSize = [0, 0];
+  function sizeTown() { var g = $('town').firstChild; if (g) { g.setAttribute('width', townSize[0] * zoom); g.setAttribute('height', townSize[1] * zoom); } }
   function townTo(id, smooth) {
     var c = townCenters[id], box = $('town');
-    if (c) box.scrollTo({ left: c[0] - box.clientWidth / 2, top: c[1] - box.clientHeight / 2, behavior: smooth && !calm ? 'smooth' : 'auto' });
+    if (c) box.scrollTo({ left: c[0] * zoom - box.clientWidth / 2, top: c[1] * zoom - box.clientHeight / 2, behavior: smooth && !calm ? 'smooth' : 'auto' });
   }
   function drawTown(now) {
     var fresh = {}, any = null, best = null, top = 0;
@@ -255,16 +259,38 @@
       if (inc > top) { top = inc; best = b.id; }
     });
     var car = s.wager ? (s.wager.kind === 'own' ? s.wager.id : '') : null, man = G.garnishing(s, now) ? best : null;
-    var key = G.BUSINESSES.map(function (b) { return townShown[b.id] + '.' + T.level(G.owned(s, b.id)) + (G.owned(s, b.id) ? 'o' : '') + (s.mort[b.id] ? 'm' : ''); }).join(',') + '|' + townSel + '|' + car + '|' + man;
+    var key = G.BUSINESSES.map(function (b) { return townShown[b.id] + '.' + T.level(G.owned(s, b.id)) + (G.owned(s, b.id) ? 'o' : '') + (s.mort[b.id] ? 'm' : ''); }).join(',') + '|' + townSel + '|' + car + '|' + man +
+      '|' + JSON.stringify(s.shut) + s.lent.map(function (l) { return l.kind + (l.bad ? '!' : ''); }) + '|' + s.past;
     if (key === townKey) return;
     var first = !townKey, r = T.draw(G, s, { sel: townSel, fresh: fresh, car: car, man: man, t: now / 1000 });
-    townKey = key; townCenters = r.centers;
+    townKey = key; townCenters = r.centers; townSize = [r.width, r.height];
     $('town').innerHTML = r.svg;
+    sizeTown();
     if (first) { // open on what you own
       var mine = G.BUSINESSES.filter(function (b) { return G.owned(s, b.id); });
       townTo((mine[Math.floor((mine.length - 1) / 2)] || G.BUSINESSES[0]).id);
     } else if (any) townTo(any, true); // follow the building that just went up
   }
+  // Two fingers on the town make it bigger or smaller; the spot between them stays where it is.
+  var pinch = null;
+  function spread(e) { return Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+  function zoomTo(z, x, y) { // (x, y): a point of the town's box that keeps its place
+    var box = $('town'), was = zoom, px = (box.scrollLeft + x) / was, py = (box.scrollTop + y) / was;
+    zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    if (zoom === was) return;
+    sizeTown();
+    box.scrollLeft = px * zoom - x; box.scrollTop = py * zoom - y;
+    try { localStorage.setItem(KEY + '.zoom', zoom.toFixed(2)); } catch (e) { /* stays for this visit only */ }
+  }
+  $('town').addEventListener('touchstart', function (e) { if (e.touches.length === 2) pinch = { d: spread(e), z: zoom }; }, { passive: true });
+  $('town').addEventListener('touchmove', function (e) {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    var r = $('town').getBoundingClientRect();
+    zoomTo(pinch.z * spread(e) / pinch.d, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top);
+  }, { passive: false });
+  $('town').addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+  $('town').addEventListener('gesturestart', function (e) { e.preventDefault(); }); // Safari's own page zoom
   $('town').addEventListener('click', function (e) {
     var g = e.target.closest && e.target.closest('[data-b]'), id = g && g.getAttribute('data-b');
     townSel = id && id !== townSel ? id : null;

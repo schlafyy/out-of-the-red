@@ -389,6 +389,17 @@ G.mortgage(m, 'papers', 0); G.mortgage(m, 'carwash', 0);
 var seized = walk(m, 900000);
 assert.deepStrictEqual(seized, [{ type: 'seized', id: 'papers', n: 5 }, { type: 'seized', id: 'carwash', n: 1 }]);
 assert.deepStrictEqual([G.owned(m, 'papers'), G.owned(m, 'carwash'), m.mort], [5, 0, {}]);
+// the town keeps the lots boarded up until the business is back to what it was
+assert.deepStrictEqual(m.shut, { papers: 10, carwash: 1 });
+assert.deepStrictEqual(G.load(G.save(m), 1).shut, { papers: 10, carwash: 1 });
+m.cash = 1e9; G.buy(m, 'papers', 4); assert.strictEqual(m.shut.papers, 10); G.buy(m, 'papers', 1); assert.strictEqual(m.shut.papers, undefined);
+// each venture sold is remembered by the terms it was run on
+var sold = G.newState(0); sold.debt = 0; sold.runEarned = 4e6; sold.shut = { papers: 3 };
+G.sell(sold, 0, 'hardmoney'); sold.debt = 0; sold.runEarned = 4e9; G.sell(sold, 0, 'standard');
+assert.deepStrictEqual([sold.past, sold.shut], [['standard', 'hardmoney'], {}]);
+assert.deepStrictEqual(G.load(G.save(sold), 1).past, ['standard', 'hardmoney']);
+assert.deepStrictEqual(G.load(JSON.stringify({ v: 2, run: 3, past: ['hounded', 'nonsense'] }), 1).past, ['standard', 'standard', 'hounded'], 'old saves: standard terms');
+assert.deepStrictEqual(G.load(JSON.stringify({ v: 2, run: 1, past: ['hounded', 'handson', 'nocredit'], shut: { papers: 'x' } }), 1).past, ['nocredit']);
 var idle = G.newState(0); idle.offerAt = 1e15; idle.owned.papers = 10; G.mortgage(idle, 'papers', 0);
 assert.deepStrictEqual(G.advance(idle, 8 * 3600000).events, [], 'nothing is repossessed while the game is closed');
 assert.strictEqual(G.owned(idle, 'papers'), 10);

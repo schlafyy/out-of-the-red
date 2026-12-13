@@ -336,3 +336,5 @@ a.quiet { display: inline-block; line-height: 44px; }
 .towncard { border-top: 1px solid var(--rule); border-bottom: 0; }
 .townwrap + .listhead { margin-top: 12px; }
 @media (max-width: 350px) { .toprow .headline { font-size: 24px; } .toprow .figures { font-size: 14px; } .toprow .figures b { font-size: 16px; } }
+/* Two fingers resize the town, not the page. */
+.town { touch-action: pan-x pan-y; }

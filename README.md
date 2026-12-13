@@ -127,6 +127,8 @@ The top of the Businesses tab is an isometric ink drawing of what you own, made 
 - Twelve blocks of six lots, one block per business. Every five copies fills another lot; flats and offices grow taller every 50.
 - Tap a block to pick that business: a card under the town shows what it earns and buys another copy, the same as its line in the list.
 - It reacts to the game: a new building rises and the town slides to it; the collector's car is parked by a business while his wager on it runs (at the town gate for other wagers); the shark's man, in red, stands by your best earner while he takes his cut; a mortgaged business has a red board.
+- A mortgage that ran out leaves boarded-up lots where the business stood, until you own as many as before (`shut` in the save). People you lent to have a house past the right edge of town, with a red cross on the door if they have not paid. Each venture sold leaves a monument on the front edge, shaped by the terms it was run on (`past` in the save, the last twelve).
+- Two fingers make the town bigger or smaller (0.55 to 2 times); the size is remembered.
 - It moves a little: a delivery van once you own ten of anything, factory smoke, ships bobbing, lamps in windows in dark mode. None of it with reduced motion.
 
 ## Play log
@@ -144,4 +146,11 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
 
 - First venture, steady play: about 37 minutes to clear (play log, December 2026).
 - Reputation was `sqrt(earned ÷ 250,000)` until a night in the black gave 369 points. Saves from before that are recounted once on load (`v: 2` marks a recounted save).
-- Not yet measured in play: the three creditors, mortgages, lending, managers' price, and the pace of venture 2 onward. Wagers have not been lost once in the logs so far.
+- `node sim.js` plays the rules with a bot (game open the whole time, wagers declined) and prints how long each venture takes. Results of December 2026:
+  - Selling the moment the debt is cleared: 29, 35, 41, 51 minutes for ventures 1 to 4, 3 reputation each.
+  - Borrowing helps a little: the shark, family and mortgages each save 2 to 10 minutes a venture; all together 24, 26, 29, 37 minutes.
+  - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work.
+  - Hard money and No credit are both quicker than standard terms and pay more reputation. Hands on is slower for a player who does not work.
+  - Staying in the black is what pays: two hours there gives 92 reputation in venture 1, after which venture 2 clears in 4 minutes and gives 596. Reputation still runs away for anyone who lingers.
+  - Lending earns less than putting the same cash into businesses during the first hour in the black.
+- Not measured: wagers (never lost in the logs so far), time away, perks.

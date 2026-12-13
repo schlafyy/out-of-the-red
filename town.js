@@ -185,6 +185,35 @@
     dot(P(x, y, 0.37), 2.8, 'sign');
   }
 
+  // What the bank left behind when a mortgage ran out: a shell with its door and windows boarded over.
+  function boarded(x, y) {
+    var b = box(x + 0.2, y + 0.2, x + 0.8, y + 0.8, 0, 0.42);
+    rect(b.L, 0.3, 0, 0.7, 0.72);
+    line([b.L(0.24, 0.08), b.L(0.76, 0.64)], 'signl'); line([b.L(0.24, 0.64), b.L(0.76, 0.08)], 'signl');
+    rect(b.R, 0.25, 0.3, 0.75, 0.7);
+    line([b.R(0.18, 0.4), b.R(0.82, 0.48)], 'signl'); line([b.R(0.18, 0.6), b.R(0.82, 0.54)], 'signl');
+  }
+  // Someone you lent to, on their own plot past the edge of town. One who has not paid gets a red cross on the door.
+  function house(x, y, kind, bad) {
+    poly([P(x - 0.08, y - 0.08), P(x + 0.78, y - 0.08), P(x + 0.78, y + 0.78), P(x - 0.08, y + 0.78)], 'lot');
+    var h = kind === 'safe' ? 0.4 : kind === 'fair' ? 0.5 : 0.32, b = box(x + 0.1, y + 0.1, x + 0.6, y + 0.6, 0, h);
+    rect(b.L, 0.14, 0, 0.42, 0.62 * 0.4 / h); rect(b.L, 0.56, 0.3, 0.86, 0.7, bad ? 'w' : 'w lit');
+    rect(b.R, 0.3, 0.3, 0.7, 0.7);
+    if (kind === 'wild') { line([P(x + 0.35, y + 0.35, h), P(x + 0.35, y + 0.35, h + 0.3)]); dot(P(x + 0.35, y + 0.35, h + 0.36), 3, 'f'); } // a flat roof and a sign on a pole
+    else roof(x + 0.1, y + 0.1, x + 0.6, y + 0.6, h, 0.2, kind === 'fair');
+    if (bad) { line([b.L(0.1, 0.05), b.L(0.46, 0.62 * 0.4 / h)], 'signl'); line([b.L(0.1, 0.62 * 0.4 / h), b.L(0.46, 0.05)], 'signl'); }
+  }
+  // One for each venture sold, its shape set by the terms it was run on.
+  function monument(x, y, id) {
+    box(x, y, x + 0.3, y + 0.3, 0, 0.1);
+    var cx = x + 0.15, cy = y + 0.15;
+    if (id === 'hardmoney') { tube(cx, cy, 0.045, 0.1, 0.4); dot(P(cx, cy, 0.52), 4.2, 'f'); } // a column with a coin on it
+    else if (id === 'nocredit') { box(x + 0.03, y + 0.1, x + 0.09, y + 0.2, 0.1, 0.44); box(x + 0.21, y + 0.1, x + 0.27, y + 0.2, 0.1, 0.44); box(x + 0.01, y + 0.09, x + 0.29, y + 0.21, 0.44, 0.52); } // an arch
+    else if (id === 'hounded') { line([P(cx, cy, 0.1), P(cx, cy, 0.38)]); line([P(cx - 0.07, cy + 0.07, 0.24), P(cx, cy, 0.32), P(cx + 0.07, cy - 0.07, 0.24)]); dot(P(cx, cy, 0.45), 2.8, 'f'); } // a figure
+    else if (id === 'handson') { box(x + 0.06, y + 0.08, x + 0.24, y + 0.22, 0.1, 0.26); line([P(cx, cy, 0.26), P(cx, cy, 0.5)]); box(cx - 0.07, cy - 0.03, cx + 0.07, cy + 0.03, 0.5, 0.57); } // an anvil and a hammer
+    else { tube(cx, cy, 0.04, 0.1, 0.5); cone(cx, cy, 0.04, 0.5, 0.66); } // an obelisk
+  }
+
   // ---- the plan: twelve blocks of 3 x 2 lots, three across and four deep, with roads between ----
   var SIZE = 13, PER = 5, K = 0.8, VAN_SECS = 28;
   function shown(have) { return Math.min(6, Math.ceil(have / PER)); }
@@ -220,7 +249,7 @@
             out.push('<g class="' + (isNew ? 'rise' : b.id === 'ships' ? 'bob' : '') + '" style="animation-delay:' + (isNew ? (i - o.fresh[b.id]) * 0.12 : -seed * 3).toFixed(2) + 's">');
             DRAW[b.id](x, y, seed, lvl);
             out.push('</g>');
-          }
+          } else if (s.shut[b.id] && i < Math.min(6, Math.max(shown(s.shut[b.id]), n + 1))) boarded(x, y);
           if (i === 5 && s.mort[b.id]) { // a red board on the corner lot of a mortgaged business
             line([P(x + 0.92, y + 0.98, 0), P(x + 0.92, y + 0.98, 0.5)], 'signl');
             poly([P(x + 0.62, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.28), P(x + 0.62, y + 0.98, 0.28)], 'sign');
@@ -237,6 +266,8 @@
     if (total >= 10) thing(0.4, 6.37, function () { // a delivery van along the middle road, once there is something to deliver
       out.push('<g class="van" style="animation-delay:' + (-((o.t || 0) % VAN_SECS)).toFixed(1) + 's">'); van(0.4, 6.37); out.push('</g>');
     });
+    s.lent.forEach(function (l, i) { var y = 2.3 + i * 3.5; thing(13.2, y, function () { house(13.2, y, l.kind, l.bad); }); });
+    s.past.forEach(function (id, i) { var x = 0.75 + i; thing(x, 12.62, function () { monument(x, 12.62, id); }); });
     for (var t = 0; t < 14; t++) (function (t) { // trees along the two back edges
       var edge = t % 2, at = 0.8 + Math.floor(t / 2) * 1.9, x = edge ? 0.25 : at, y = edge ? at : 0.25;
       thing(x, y, function () { tree(x, y, rnd(t + 50)); });
