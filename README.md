@@ -1,0 +1,137 @@
+# Out of the Red
+
+An idle game for the phone about getting out of debt. Live at https://schlafyy.github.io/out-of-the-red/ ; add it to the home screen to play it as an app.
+
+This file is the rules reference. Every number here lives in `game.js`; when a number changes there, change it here.
+
+## How it is built
+
+| File | What it holds |
+|---|---|
+| `game.js` | The rules only, no screen code. Loaded by the page and by `test.js`. |
+| `app.js` | The screen: draws the state, turns taps into actions, sound, play log, self-update. |
+| `index.html`, `style.css` | The page and the ledger look (see `PRODUCT.md`). |
+| `sw.js`, `manifest.webmanifest` | Offline copy and home-screen app. |
+| `test.js` | `node test.js` must print `game rules ok`. |
+
+No build step and no dependencies. Pushing to `main` publishes through GitHub Pages; an open home-screen app compares its files with the live ones each time it comes back to the front and reloads when they differ.
+
+The save is one JSON object in `localStorage` (`outofthered.save`). `load()` checks every field, so a broken or edited save gives a working game. The browser and the home-screen app keep separate saves; Ledger → Move your game copies one to the other as a save code.
+
+## The loop
+
+1. **Work a shift** (tap, or hold for five shifts a second). A shift pays `2^training`, times your bonuses, plus 2% of a second's income.
+2. **Buy businesses**, which earn every second, also while the game is closed (up to 8 hours).
+3. **Repay the debt** in ten instalments. Each one adds 10% to everything you earn.
+4. **Clear the debt**: everything you earn doubles, and you can lend.
+5. **Sell up**: start a bigger venture with five times the debt, keeping reputation.
+
+Bonus on everything earned: `(1 + 10% × repayments) × (2 if out of debt) × (1 + 10% × reputation)`.
+
+## Businesses
+
+Each copy costs 15% more than the last. Owning 10, 25, 50, 100, 150, 200, 300 and 400 of one doubles it each time.
+
+| Business | First copy | A second, each |
+|---|---|---|
+| Paper round | $15 | $0.20 |
+| Car wash | $120 | $1 |
+| Food cart | $1,300 | $8 |
+| Laundrette | $14,000 | $50 |
+| Corner shop | $160,000 | $300 |
+| Repair garage | $2M | $1,800 |
+| Block of flats | $26M | $11,000 |
+| Software studio | $400M | $70,000 |
+| Shipping line | $7B | $480,000 |
+| Private bank | $130B | $3.6M |
+| Chip plant | $2.5T | $28M |
+| Launch company | $50T | $230M |
+
+**Training** doubles what a shift pays; it costs $60, then four times more each level.
+
+**Managers**: with ten of a business you can hire one for it, for 25 times its first-copy price. A Foreman doubles what it earns; a Buyer makes its copies 25% cheaper. One or the other, until you sell up.
+
+## The debt: three creditors
+
+The headline is the total owed to all three. Earnings double only when all three are paid.
+
+| Creditor | Lends | Costs | If you leave it |
+|---|---|---|---|
+| The bank | The venture's debt: $1,000,000 × 5 per venture, in instalments of 1K, 2K, 5K, 10K, 20K, 50K, 100K, 200K, 250K, 362K (× 5 per venture) | 1% an hour, starting with the first repayment | It only grows |
+| The loan shark | 5 minutes of income (at least $500), once every 10 minutes; you owe 130% | 10% an hour from the first second | 10 minutes after the first loan he takes a quarter of what the businesses earn, and half of that comes off the loan |
+| Family | 2 minutes of income (at least $200), one loan at a time | Nothing | Past 30 minutes they lend no more in this venture |
+
+- After the tenth instalment, any cash can go toward what the bank is still owed.
+- **Bank buy-out**: the bank takes over what the shark is owed for 10% on top, once for each repayment made.
+- **Family trust**: each loan paid back in time makes the next half again as big, up to triple.
+- No deadline runs while the game is closed, and time away never charges more interest than the businesses earned.
+
+## The collector
+
+Every 2½ minutes he offers a wager: a task against the clock.
+
+| Wager | Task | Time |
+|---|---|---|
+| Own | Own a set number of one business (sized to two minutes of earnings) | 2 minutes |
+| Earn | Earn two minutes' worth in total | 2 minutes |
+| Shifts | Earn one minute's worth from shifts alone, at three a second | 1 minute |
+
+In debt the stake is 1% of the total owed: a win comes off the bank first, a loss is added to the bank. Out of debt the stake is a minute of income in cash, never more than you hold. A wager that runs out while the game is closed is called off.
+
+## Mortgages
+
+Any business you own can be mortgaged for ten minutes of its income in cash. It earns half until you pay off 120% of that. Left past fifteen minutes, half of that business (rounded up) is repossessed.
+
+## Lending (out of debt)
+
+Every 45 seconds someone asks for three minutes of your income. Up to three loans out at once. The odds are not shown to the player.
+
+| Borrower | Promises | In | Does not pay |
+|---|---|---|---|
+| Baker, schoolteacher, dentist | 120% | 3 minutes | 5% |
+| Café owner, cab driver, builder | 160% | 4 minutes | 25% |
+| Gambler, club promoter, man with a sure thing | 250% | 5 minutes | 50% |
+
+When a loan is not paid back, you send your own collector, who brings back a quarter to three quarters of what you lent. Only the profit on a loan counts as earned.
+
+## Selling up
+
+Out of debt, you can sell everything and start the next venture. You lose cash, businesses, managers, training and loans out; you keep reputation and perks.
+
+**Reputation gained** = `2 × cube root(earned in this venture ÷ the debt it began with) × terms`, rounded down. Each point adds 10% to everything earned, for good.
+
+**Terms** for the next venture, chosen when selling:
+
+| Terms | What changes | Reputation |
+|---|---|---|
+| Standard | Nothing | × 1 |
+| Hard money | Bank interest 5% an hour; each repayment adds 20% | × 1.5 |
+| No credit | No loan shark; everything costs 15% less | × 1.25 |
+| Hounded | The collector returns every 45 seconds and doubles his stakes | × 1.5 |
+| Hands on | Shifts pay triple; businesses earn 40% less | × 1.5 |
+
+**Perks**, bought with reputation (level n costs 2n; spent reputation stops adding its 10%):
+
+| Perk | Each level | Levels |
+|---|---|---|
+| Seed money | Start with `$1,000 × level² ×` the venture's scale | 4 |
+| Night staff | 4 more hours counted while away | 4 |
+| Good credit | The shark adds 5 points less on top | 4 |
+| Nerve | The collector's stakes are half again as big | 3 |
+
+## Play log
+
+Ledger → Copy play log. One `s` line per minute played and one `e` line per decision; the header in the copied text names the columns. It stays on the device until copied and holds the last 1,500 lines. It is how the game is balanced.
+
+## Design rules
+
+- The player works out what is best on their own: the game states rules and figures, never advice.
+- Nothing needs fast tapping; holding the button is always enough.
+- Being away is never punished.
+- Questions are asked in the game's own window, not the browser's.
+
+## Balance notes
+
+- First venture, steady play: about 37 minutes to clear (play log, December 2026).
+- Reputation was `sqrt(earned ÷ 250,000)` until a night in the black gave 369 points. Saves from before that are recounted once on load (`v: 2` marks a recounted save).
+- Not yet measured in play: the three creditors, mortgages, lending, managers' price, and the pace of venture 2 onward. Wagers have not been lost once in the logs so far.
