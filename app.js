@@ -466,6 +466,28 @@
     }
   }
 
+  // ---- questions asked in the game's own window, not the browser's ----
+  // ask({ title, text, yes, input, value }) resolves to true/false, or with `input` to the text typed (null when cancelled).
+  var dlg = $('dlg'), answer = null;
+  function ask(o) {
+    if (!dlg.showModal) return Promise.resolve(o.input ? prompt(o.title + ' ' + o.text, o.value || '') : confirm(o.title + ' ' + o.text)); // very old browsers
+    put($('dlg-title'), o.title);
+    put($('dlg-text'), o.text);
+    put($('dlg-yes'), o.yes);
+    $('dlg-input').hidden = !o.input;
+    $('dlg-input').value = o.value || '';
+    $('dlg-input').readOnly = !!o.value;
+    $('dlg-no').hidden = !!o.value;
+    dlg.returnValue = '';
+    dlg.showModal();
+    if (o.value) $('dlg-input').select();
+    return new Promise(function (done) { answer = function () { var yes = dlg.returnValue === 'yes'; done(o.input ? (yes ? $('dlg-input').value : null) : yes); }; });
+  }
+  $('dlg-yes').addEventListener('click', function () { dlg.close('yes'); });
+  $('dlg-no').addEventListener('click', function () { dlg.close(''); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(''); }); // a tap outside the window cancels
+  dlg.addEventListener('close', function () { if (answer) { var a = answer; answer = null; a(); } });
+
   // ---- actions ----
   function act(id, fn) { $(id).addEventListener('click', function () { if (fn() !== false) { persist(); draw(); } }); }
   $('tabs').addEventListener('click', function (e) {
@@ -506,8 +528,14 @@
   });
   function drawMute() { put($('mute'), muted ? 'Sound is off' : 'Sound is on'); $('mute').setAttribute('aria-pressed', String(!muted)); }
   drawMute();
-  act('sell', function () {
-    if (!confirm('Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase() + '? You lose every business, your managers, your training and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation and perks.')) return false;
+  // an action that waits for the answer to a question first
+  function asked(id, question, fn) {
+    $(id).addEventListener('click', function () { ask(question()).then(function (a) { if (a && fn(a) !== false) { persist(); draw(); } }); });
+  }
+  asked('sell', function () {
+    return { title: 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase() + '?', yes: 'Sell up',
+      text: 'You lose every business, your managers, your training, the loans you made and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation and perks.' };
+  }, function () {
     var rep = G.repGain(s);
     if (!G.sell(s, Date.now(), nextTerms)) return false;
     ev('sell', rep + ',' + nextTerms);
@@ -516,8 +544,9 @@
     ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
   });
-  act('reset', function () {
-    if (!confirm('Wipe everything, reputation included, and go back to owing ' + G.money(G.BASE_DEBT) + '?')) return false;
+  asked('reset', function () {
+    return { title: 'Wipe everything?', yes: 'Wipe it', text: 'Reputation and perks included. You go back to owing ' + G.money(G.BASE_DEBT) + ', and it cannot be undone.' };
+  }, function () {
     s = G.newState(Date.now());
     lastSnap = 0;
     ev('wipe');
@@ -528,17 +557,18 @@
   $('export').addEventListener('click', function () {
     persist();
     var code = btoa(G.save(s));
+    var byHand = function () { ask({ title: 'Your save code', text: 'Copy all of it, then paste it in the game where you want it.', yes: 'Done', input: true, value: code }); };
     var done = function () { note('Save code copied. Open the game where you want it, go to Ledger and choose <b>Paste save code</b>.'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, function () { prompt('Copy this save code:', code); });
-    else prompt('Copy this save code:', code);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, byHand);
+    else byHand();
   });
-  act('import', function () {
-    var code = prompt('Paste the save code here. It replaces the game on this screen.');
-    if (!code) return false;
+  asked('import', function () {
+    return { title: 'Paste save code', yes: 'Replace this game', text: 'It replaces the game on this screen.', input: true };
+  }, function (code) {
     var text, d;
     try { text = atob(code.trim()); d = JSON.parse(text); } catch (e) { d = null; }
     // G.load would turn rubbish into a fresh game, so refuse anything that is not a save before it can wipe this one
-    if (!d || typeof d !== 'object' || typeof d.earned !== 'number' || typeof d.owned !== 'object') { alert('That is not a save code. Nothing was changed.'); return false; }
+    if (!d || typeof d !== 'object' || typeof d.earned !== 'number' || typeof d.owned !== 'object') { note('That is not a save code. Nothing was changed.', 'lost'); return false; }
     s = G.load(text, Date.now());
     lastSnap = s.stats.secs;
     ev('import');

@@ -274,3 +274,14 @@ main { contain: paint; }
 .say + .note:empty, .note:empty { display: none; }
 #refi { flex-direction: column; align-items: flex-start; gap: 5px; }
 #family .btn { justify-content: center; }
+
+/* Questions in the game's own window: a slip of ledger paper over the dimmed page. */
+.dlg { width: min(340px, calc(100vw - 32px)); padding: 20px 18px 18px; border: 1px solid var(--ink); border-radius: 8px; background: var(--paper); color: var(--ink); box-shadow: 0 12px 32px oklch(0% 0 0 / 0.3); }
+.dlg::backdrop { background: oklch(15% 0.02 150 / 0.6); }
+.dlg h2 { font: 700 22px/1.2 var(--display); letter-spacing: 0; text-transform: none; color: var(--ink); text-wrap: balance; }
+.dlg p { margin-top: 10px; font-size: 16px; line-height: 1.45; }
+.dlg .logtext { height: 96px; font-size: 16px; } /* 16px: iPhones zoom the page for smaller text fields */
+.dlg[open] { animation: slip 0.22s var(--out); }
+@keyframes slip { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .dlg[open] { animation: none; } }
+.dlg { margin: auto; }

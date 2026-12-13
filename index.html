@@ -162,6 +162,16 @@
   <button class="work" id="work" type="button"><span class="work-title">Work a shift</span><span class="work-pay" id="work-pay">+$1 a shift · hold to keep working</span></button>
 </div>
 
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-title">
+  <h2 id="dlg-title"></h2>
+  <p id="dlg-text"></p>
+  <textarea class="logtext" id="dlg-input" aria-labelledby="dlg-title" autocapitalize="off" autocomplete="off" spellcheck="false" hidden></textarea>
+  <div class="pair">
+    <button class="btn plain" id="dlg-no" type="button">Cancel</button>
+    <button class="btn ink" id="dlg-yes" type="button"></button>
+  </div>
+</dialog>
+
 <script src="game.js"></script>
 <script src="app.js"></script>
 </body>
