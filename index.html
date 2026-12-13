@@ -16,9 +16,14 @@
 </head>
 <body>
 <header class="top">
-  <p class="headline" id="headline">−$1,000,000</p>
-  <p class="caption" id="headline-label">You owe this</p>
-  <p class="figures"><span><span id="cash-label">Cash</span> <b id="cash">$0</b></span><span><b id="rate">$0</b> a second</span></p>
+  <div class="toprow">
+    <p class="headline" id="headline">−$1,000,000</p>
+    <p class="figures"><b id="rate">$0</b> a second</p>
+  </div>
+  <div class="toprow">
+    <p class="caption" id="headline-label">You owe this</p>
+    <p class="figures"><span id="cash-label">Cash</span> <b id="cash">$0</b></p>
+  </div>
   <div class="strip" id="strip">
     <p><span id="strip-text"></span><b id="strip-value"></b></p>
     <div class="meter"><i id="strip-bar"></i></div>
@@ -36,10 +41,12 @@
 <main>
 
   <div id="p-books" role="tabpanel" aria-labelledby="t-books">
-    <div class="town" id="town" aria-label="Your town: tap a block to pick that business"></div>
-    <div class="row towncard" id="towncard" hidden>
-      <div class="row-main"><h3 id="tc-title"></h3><p class="row-sub" id="tc-sub"></p></div>
-      <button class="buy" id="tc-buy" type="button"><span class="buy-n" id="tc-n"></span><span class="buy-cost" id="tc-cost"></span></button>
+    <div class="townwrap">
+      <div class="town" id="town" aria-label="Your town: tap a block to pick that business"></div>
+      <div class="row towncard" id="towncard" hidden>
+        <div class="row-main"><h3 id="tc-title"></h3><p class="row-sub" id="tc-sub"></p></div>
+        <button class="buy" id="tc-buy" type="button"><span class="buy-n" id="tc-n"></span><span class="buy-cost" id="tc-cost"></span></button>
+      </div>
     </div>
     <div class="listhead">
       <h2>Buy</h2>

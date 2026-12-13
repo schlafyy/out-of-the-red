@@ -321,3 +321,18 @@ a.quiet { display: inline-block; line-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .town .smoke, .town .van, .town .bob, .town .rise { animation: none; } .town .smoke { opacity: 0.6; } }
 .towncard { padding: 10px 0; }
 .town + .towncard[hidden] + .listhead, .towncard + .listhead { margin-top: 12px; }
+
+/* A tighter header, so the town gets the room: the figure and what it earns on one line, its caption and the cash on the next. */
+.top { padding-top: calc(env(safe-area-inset-top) + 8px); padding-bottom: 8px; }
+.toprow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 12px; }
+.toprow .headline { margin-top: 0; font-size: clamp(28px, 8.6vw, 40px); }
+.toprow .figures { display: block; margin-top: 0; white-space: nowrap; }
+.toprow .caption { margin-top: 2px; }
+.tabs { margin-top: 8px; }
+.strip { margin-top: 6px; }
+/* The town and the picked block's card stay in view under the header while the list scrolls beneath them. */
+.townwrap { position: sticky; top: var(--top-h, 0px); z-index: 1; margin: -18px calc(-1 * var(--edge)) 0; padding: 0 var(--edge); background: var(--paper); border-bottom: 1px solid var(--rule); }
+.town { height: clamp(170px, 31dvh, 270px); margin: 0 calc(-1 * var(--edge)); border-bottom: 0; }
+.towncard { border-top: 1px solid var(--rule); border-bottom: 0; }
+.townwrap + .listhead { margin-top: 12px; }
+@media (max-width: 350px) { .toprow .headline { font-size: 24px; } .toprow .figures { font-size: 14px; } .toprow .figures b { font-size: 16px; } }

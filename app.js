@@ -235,6 +235,9 @@
     persist();
     draw();
   });
+  // The town stays under the header while the list scrolls; the header's height changes with its strip and notes.
+  if (window.ResizeObserver) new ResizeObserver(function () { document.documentElement.style.setProperty('--top-h', document.querySelector('.top').offsetHeight + 'px'); }).observe(document.querySelector('.top'));
+
   // ---- the town at the top of Businesses: tap a block to pick that business ----
   var T = window.Town, townKey = '', townSel = null, townAt = null, townCenters = {};
   var townShown = {};
@@ -291,7 +294,7 @@
       }
       countdown = null;
     }
-    put($('headline-label'), clear ? 'In the black' : G.interest(s) ? 'You owe this, and it grows ' + G.money(G.interest(s), true) + ' a second' : 'You owe this. No interest until your first repayment.');
+    put($('headline-label'), clear ? 'In the black' : G.interest(s) ? 'Owed, growing ' + G.money(G.interest(s), true) + ' a second' : 'Owed. No interest until you repay.');
     if (clear && !wasClear) {
       $('headline').classList.add('pop');
       $('paidfull').hidden = false;
