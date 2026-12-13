@@ -285,3 +285,4 @@ main { contain: paint; }
 @keyframes slip { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .dlg[open] { animation: none; } }
 .dlg { margin: auto; }
+a.quiet { display: inline-block; line-height: 44px; }

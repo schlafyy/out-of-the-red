@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your town · Out of the Red</title>
+<meta name="theme-color" content="#e0f3e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161d1a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* A preview: the town your businesses make, drawn from the save. It changes nothing in the game. */
+  body { padding-bottom: 32px; }
+  .town-top { padding: 18px 18px 0; }
+  .town-top a { display: inline-block; min-height: 44px; padding: 12px 0; color: var(--ink-soft); text-underline-offset: 3px; }
+  .town-top h1 { font: 700 34px/1.05 var(--display); letter-spacing: -0.01em; }
+  .town-top p { margin-top: 6px; color: var(--ink-soft); }
+  .town-top b { color: var(--ink); font: 700 17px/1 var(--display); }
+  .map { margin-top: 14px; overflow: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .map svg { display: block; margin: 0 auto; }
+  /* Three line weights: outline, detail, hairline. Faces are paper, so a building hides what stands behind it. */
+  .map svg * { stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .f { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
+  .f2 { fill: var(--paper-2); }
+  .w { fill: var(--paper-3, var(--paper-2)); stroke: var(--ink); stroke-width: 1; }
+  .l { fill: none; stroke: var(--ink); stroke-width: 1; }
+  .h { fill: none; stroke: var(--ink-soft); stroke-width: 0.8; }
+  .ground { fill: var(--paper); stroke: var(--rule); stroke-width: 1.6; }
+  .lot { fill: none; stroke: var(--rule); stroke-width: 1; }
+  .lot.none { stroke-dasharray: 3 5; }
+  .road { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 7 9; }
+  .sea { fill: var(--paper-2); stroke: var(--rule); stroke-width: 1; }
+  .sign { fill: var(--paper); stroke: var(--red); stroke-width: 1.6; }
+  .signl { fill: none; stroke: var(--red); stroke-width: 1.2; }
+  .key { margin: 0; padding: 4px 18px 0; list-style: none; }
+  .key li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .key span { color: var(--ink-soft); }
+  .key b { font: 700 17px/1.3 var(--display); text-align: right; }
+  .key .m { color: var(--red); }
+  .town-note { padding: 14px 18px 0; color: var(--ink-soft); font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="town-top">
+  <a href="./">Back to the ledger</a>
+  <h1>Your town</h1>
+  <p id="sub"></p>
+</header>
+<div class="map" id="map" role="img" aria-label="A drawing of the town your businesses make"></div>
+<ul class="key" id="key"></ul>
+<p class="town-note">A preview. It is drawn from your game and changes nothing in it. Slide the drawing sideways to see the rest.</p>
+
+<script src="game.js"></script>
+<script>
+(function () {
+  var G = window.Game, stored = null;
+  try { stored = localStorage.getItem('outofthered.save'); } catch (e) { /* private mode: an empty town */ }
+  var s = G.load(stored, Date.now());
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---- 2:1 projection: grid (x, y) on the ground, z up. One tile is 64 wide and 32 tall; one unit of height is 32. ----
+  var HW = 32, HH = 16, Z = 32, out = [];
+  function P(x, y, z) { return [(x - y) * HW, (x + y) * HH - (z || 0) * Z]; }
+  function pts(a) { return a.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); }
+  function poly(a, cls) { out.push('<polygon class="' + cls + '" points="' + pts(a) + '"/>'); }
+  function line(a, cls) { out.push('<polyline class="' + (cls || 'l') + '" points="' + pts(a) + '"/>'); }
+  function dot(p, r, cls) { out.push('<circle class="' + (cls || 'l') + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="' + r + '"/>'); }
+  // A box seen from the front corner: left face (y = y1), right face (x = x1, tinted) and top.
+  // Returns one function per face that maps (u, v), each 0 to 1, onto it, for doors, windows and signs.
+  function box(x0, y0, x1, y1, z0, z1) {
+    poly([P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], 'f');
+    poly([P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)], 'f f2');
+    poly([P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], 'f');
+    return {
+      L: function (u, v) { return P(x0 + (x1 - x0) * u, y1, z0 + (z1 - z0) * v); },
+      R: function (u, v) { return P(x1, y1 - (y1 - y0) * u, z0 + (z1 - z0) * v); },
+    };
+  }
+  function rect(face, u0, v0, u1, v1, cls) { poly([face(u0, v0), face(u1, v0), face(u1, v1), face(u0, v1)], cls || 'w'); }
+  // A circle on the ground is an ellipse twice as wide as it is tall.
+  function tube(cx, cy, r, z0, z1, cls) {
+    var a = P(cx, cy, z0), b = P(cx, cy, z1), rx = r * HW * 1.414, ry = rx / 2;
+    out.push('<path class="' + (cls || 'f') + '" d="M' + (a[0] - rx).toFixed(1) + ' ' + b[1].toFixed(1) + 'V' + a[1].toFixed(1) + 'A' + rx.toFixed(1) + ' ' + ry.toFixed(1) + ' 0 0 0 ' +
+      (a[0] + rx).toFixed(1) + ' ' + a[1].toFixed(1) + 'V' + b[1].toFixed(1) + 'Z"/>');
+    out.push('<ellipse class="' + (cls || 'f') + '" cx="' + b[0].toFixed(1) + '" cy="' + b[1].toFixed(1) + '" rx="' + rx.toFixed(1) + '" ry="' + ry.toFixed(1) + '"/>');
+  }
+  function cone(cx, cy, r, z0, z1) {
+    var a = P(cx, cy, z0), b = P(cx, cy, z1), rx = r * HW * 1.414, ry = rx / 2;
+    out.push('<path class="f" d="M' + (a[0] - rx).toFixed(1) + ' ' + a[1].toFixed(1) + 'A' + rx.toFixed(1) + ' ' + ry.toFixed(1) + ' 0 0 0 ' + (a[0] + rx).toFixed(1) + ' ' + a[1].toFixed(1) +
+      'L' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + 'Z"/>');
+  }
+  // A roof with its ridge running along x (the gable faces right) or along y (the gable faces left).
+  function roof(x0, y0, x1, y1, z, rise, alongY) {
+    var xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    if (alongY) {
+      poly([P(x1, y0, z), P(x1, y1, z), P(xm, y1, z + rise), P(xm, y0, z + rise)], 'f f2');
+      poly([P(x0, y1, z), P(x1, y1, z), P(xm, y1, z + rise)], 'f');
+    } else {
+      poly([P(x0, y1, z), P(x1, y1, z), P(x1, ym, z + rise), P(x0, ym, z + rise)], 'f');
+      poly([P(x1, y0, z), P(x1, y1, z), P(x1, ym, z + rise)], 'f f2');
+    }
+  }
+  // The same lot always gets the same small differences.
+  function rnd(n) { var t = Math.sin(n * 127.1 + 311.7) * 43758.5453; return t - Math.floor(t); }
+
+  // ---- one drawing for each business; (x, y) is the back corner of its lot, v is 0 to 1 and differs per lot ----
+  var DRAW = {
+    papers: function (x, y, v) {
+      var b = box(x + 0.3, y + 0.3, x + 0.74, y + 0.74, 0, 0.46);
+      rect(b.L, 0.14, 0.42, 0.86, 0.84);
+      line([b.L(0.14, 0.42), b.L(0.86, 0.42)]);
+      box(x + 0.22, y + 0.22, x + 0.82, y + 0.82, 0.46, 0.52);
+      box(x + 0.1, y + 0.74, x + 0.24, y + 0.88, 0, 0.06 + 0.08 * v); // the day's papers
+    },
+    carwash: function (x, y, v) {
+      var b = box(x + 0.12, y + 0.22, x + 0.88, y + 0.8, 0, 0.42);
+      rect(b.R, 0.16, 0, 0.84, 0.78);
+      [0.33, 0.5, 0.67].forEach(function (u) { line([b.R(u, 0.08), b.R(u, 0.78)], 'h'); });
+      rect(b.L, 0.1, 0.5, 0.9, 0.82, 'l');
+      dot(P(x + 0.5, y + 0.5, 0.62 + 0.1 * v), 3.2); dot(P(x + 0.66, y + 0.44, 0.78), 2.2); dot(P(x + 0.4, y + 0.6, 0.86), 1.6);
+    },
+    cart: function (x, y, v) {
+      var cx = x + 0.5, cy = y + 0.52, b = box(x + 0.32, y + 0.4, x + 0.68, y + 0.64, 0.12, 0.38);
+      dot(b.L(0.2, -0.22), 3.6, 'f'); dot(b.L(0.82, -0.22), 3.6, 'f');
+      rect(b.L, 0.1, 0.3, 0.9, 0.8, 'l');
+      line([P(cx, cy, 0.38), P(cx, cy, 0.9)]);
+      cone(cx, cy, 0.36, 0.66, 0.92);
+      [-0.36, -0.12, 0.12, 0.36].forEach(function (d) { line([P(cx, cy, 0.92), [P(cx, cy, 0.66)[0] + d * HW * 1.414, P(cx, cy, 0.66)[1] + (0.36 - Math.abs(d)) * 12]], 'h'); });
+      if (v > 0.5) box(x + 0.74, y + 0.7, x + 0.86, y + 0.82, 0, 0.12); // a crate
+    },
+    laundry: function (x, y, v) {
+      var b = box(x + 0.14, y + 0.14, x + 0.86, y + 0.86, 0, 0.6);
+      rect(b.L, 0.05, 0.72, 0.95, 0.92, 'l');
+      rect(b.L, 0.08, 0, 0.26, 0.6);
+      [0.42, 0.62, 0.82].forEach(function (u) { dot(b.L(u, 0.36), 4.4, 'w'); dot(b.L(u, 0.36), 2, 'h'); });
+      rect(b.R, 0.2, 0.3, 0.8, 0.64);
+      box(x + 0.3 + 0.2 * v, y + 0.3, x + 0.42 + 0.2 * v, y + 0.42, 0.6, 0.68); // a vent
+    },
+    shop: function (x, y, v) {
+      var x0 = x + 0.12, x1 = x + 0.88, y1 = y + 0.84, b = box(x0, y + 0.12, x1, y1, 0, 0.64);
+      rect(b.L, 0.1, 0, 0.3, 0.52); rect(b.L, 0.4, 0.18, 0.9, 0.52);
+      rect(b.R, 0.15, 0.2, 0.85, 0.52);
+      poly([P(x0, y1, 0.46), P(x1, y1, 0.46), P(x1, y1 + 0.2, 0.36), P(x0, y1 + 0.2, 0.36)], 'f'); // the awning
+      for (var i = 1; i < 6; i++) line([P(x0 + (x1 - x0) * i / 6, y1, 0.46), P(x0 + (x1 - x0) * i / 6, y1 + 0.2, 0.36)], 'h');
+      rect(b.L, 0.2 + 0.2 * v, 0.72, 0.6 + 0.2 * v, 0.92, 'l');
+    },
+    garage: function (x, y, v) {
+      var x0 = x + 0.1, x1 = x + 0.9, y0 = y + 0.2, y1 = y + 0.82, b = box(x0, y0, x1, y1, 0, 0.44);
+      rect(b.L, 0.1, 0, 0.6, 0.78);
+      [0.2, 0.39, 0.58].forEach(function (t) { line([b.L(0.1, t), b.L(0.6, t)], 'h'); });
+      rect(b.L, 0.7, 0, 0.88, 0.62);
+      roof(x0, y0, x1, y1, 0.44, 0.22);
+      tube(x + 0.2 + 0.1 * v, y + 0.92, 0.07, 0, 0.12); // a stack of tyres
+    },
+    flats: function (x, y, v, lvl) {
+      var h = 1.1 + 0.25 * Math.floor(v * 3) + 0.3 * lvl, floors = Math.round(h / 0.27), b = box(x + 0.18, y + 0.18, x + 0.82, y + 0.82, 0, h);
+      for (var f = 0; f < floors; f++) {
+        var v0 = (f + 0.3) / floors, v1 = (f + 0.75) / floors;
+        [0.12, 0.42, 0.72].forEach(function (u) { rect(b.L, u, v0, u + 0.18, v1); rect(b.R, u, v0, u + 0.18, v1); });
+      }
+      tube(x + 0.62, y + 0.4, 0.09, h, h + 0.16);
+      box(x + 0.26, y + 0.5, x + 0.44, y + 0.68, h, h + 0.1);
+    },
+    studio: function (x, y, v, lvl) {
+      var h = 0.9 + 0.2 * Math.floor(v * 2) + 0.3 * lvl, b = box(x + 0.15, y + 0.15, x + 0.85, y + 0.85, 0, h), bands = Math.round(h / 0.2);
+      for (var i = 1; i < bands; i++) { line([b.L(0, i / bands), b.L(1, i / bands)], 'h'); line([b.R(0, i / bands), b.R(1, i / bands)], 'h'); }
+      [0.25, 0.5, 0.75].forEach(function (u) { line([b.L(u, 1 / bands), b.L(u, 1)], 'h'); line([b.R(u, 1 / bands), b.R(u, 1)], 'h'); });
+      rect(b.L, 0.36, 0, 0.64, 0.8 / bands);
+      line([P(x + 0.5, y + 0.5, h), P(x + 0.5, y + 0.5, h + 0.4)]); dot(P(x + 0.5, y + 0.5, h + 0.4), 1.8, 'f');
+    },
+    ships: function (x, y, v) {
+      var b = box(x + 0.08, y + 0.36, x + 0.86, y + 0.64, 0, 0.14);
+      poly([P(x + 0.86, y + 0.36, 0.14), P(x + 0.99, y + 0.5, 0.14), P(x + 0.86, y + 0.64, 0.14)], 'f'); // the bow
+      poly([P(x + 0.86, y + 0.64, 0.14), P(x + 0.99, y + 0.5, 0.14), P(x + 0.86, y + 0.64, 0)], 'f f2');
+      line([b.L(0, 0.5), b.L(1, 0.5)], 'h');
+      box(x + 0.12, y + 0.4, x + 0.28, y + 0.6, 0.14, 0.4); // the bridge
+      tube(x + 0.2, y + 0.5, 0.035, 0.4, 0.54);
+      for (var i = 0; i < 3; i++) box(x + 0.34 + i * 0.16, y + 0.41, x + 0.48 + i * 0.16, y + 0.59, 0.14, 0.24 + (rnd(v * 97 + i) > 0.5 ? 0.1 : 0));
+    },
+    bank: function (x, y) {
+      var x0 = x + 0.16, x1 = x + 0.84, y0 = y + 0.16, y1 = y + 0.84;
+      box(x + 0.08, y + 0.08, x + 0.92, y + 0.92, 0, 0.07);
+      var b = box(x0, y0, x1, y1, 0.07, 0.66);
+      [0.1, 0.3, 0.7, 0.9].forEach(function (u) { rect(b.L, u - 0.045, 0, u + 0.045, 0.9, 'f'); });
+      rect(b.L, 0.4, 0, 0.6, 0.6);
+      line([b.L(0, 0.9), b.L(1, 0.9)]);
+      [0.25, 0.5, 0.75].forEach(function (u) { rect(b.R, u - 0.07, 0.3, u + 0.07, 0.7); });
+      roof(x0, y0, x1, y1, 0.66, 0.24, true);
+    },
+    chips: function (x, y, v) {
+      var x0 = x + 0.08, x1 = x + 0.92, y0 = y + 0.16, y1 = y + 0.86, z = 0.4, r = 0.14, b = box(x0, y0, x1, y1, 0, z);
+      rect(b.L, 0.05, 0.36, 0.95, 0.66);
+      [0.25, 0.5, 0.75].forEach(function (u) { line([b.L(u, 0.36), b.L(u, 0.66)], 'h'); });
+      rect(b.R, 0.35, 0, 0.65, 0.6);
+      tube(x + 0.2, y + 0.3, 0.06, z, z + 0.5 + 0.15 * v);
+      for (var i = 0; i < 3; i++) { // a sawtooth roof: glass on the upright side
+        var xa = x0 + (x1 - x0) * i / 3, xb = x0 + (x1 - x0) * (i + 1) / 3;
+        poly([P(xa, y0, z), P(xb, y0, z + r), P(xb, y1, z + r), P(xa, y1, z)], 'f');
+        poly([P(xa, y1, z), P(xb, y1, z), P(xb, y1, z + r)], 'f');
+        poly([P(xb, y0, z), P(xb, y1, z), P(xb, y1, z + r), P(xb, y0, z + r)], 'w');
+      }
+    },
+    rockets: function (x, y, v) {
+      box(x + 0.08, y + 0.08, x + 0.92, y + 0.92, 0, 0.06);
+      var t = box(x + 0.18, y + 0.3, x + 0.3, y + 0.42, 0.06, 1.2), cx = x + 0.6, cy = y + 0.56;
+      for (var i = 0; i < 5; i++) line([t.L(0, i / 5), t.L(1, (i + 1) / 5), t.L(0, (i + 1) / 5)], 'h');
+      line([P(x + 0.3, y + 0.42, 0.9), P(cx, cy, 0.8)]);
+      poly([P(cx, cy + 0.08, 0.36), P(cx, cy + 0.22, 0.12), P(cx, cy + 0.08, 0.12)], 'f');
+      poly([P(cx + 0.08, cy, 0.36), P(cx + 0.22, cy, 0.12), P(cx + 0.08, cy, 0.12)], 'f f2');
+      tube(cx, cy, 0.085, 0.12, 0.92 + 0.1 * v);
+      cone(cx, cy, 0.085, 0.92 + 0.1 * v, 1.2 + 0.1 * v);
+      dot(P(cx, cy, 0.7), 2.4, 'w');
+    },
+  };
+  function tree(x, y, v) {
+    line([P(x, y, 0), P(x, y, 0.22)]);
+    dot(P(x, y, 0.34 + 0.06 * v), 6 + 2.5 * v, 'f');
+    dot(P(x + 0.07, y, 0.44 + 0.06 * v), 3.5, 'f');
+  }
+
+  // ---- the plan: twelve blocks of 3 x 2 lots, three across and four deep, with roads between ----
+  var SIZE = 13, PER = 5, things = [];
+  poly([P(0, 0), P(SIZE, 0), P(SIZE, SIZE), P(0, SIZE)], 'ground');
+  [0, 3, 6, 9, 12].forEach(function (y) { line([P(0.3, y + 0.5), P(SIZE - 0.3, y + 0.5)], 'road'); });
+  [0, 4, 8, 12].forEach(function (x) { line([P(x + 0.5, 0.3), P(x + 0.5, SIZE - 0.3)], 'road'); });
+  G.BUSINESSES.forEach(function (b, k) {
+    var have = G.owned(s, b.id), shown = Math.min(6, Math.ceil(have / PER)), lvl = Math.min(4, Math.floor(have / 50));
+    for (var i = 0; i < 6; i++) (function (i) {
+      var x = 1 + (k % 3) * 4 + i % 3, y = 1 + Math.floor(k / 3) * 3 + Math.floor(i / 3), seed = rnd(k * 31 + i * 7 + 1);
+      things.push({ depth: x + y, x: x, draw: function () {
+        var sea = b.id === 'ships' && have > 0;
+        poly([P(x + 0.04, y + 0.04), P(x + 0.96, y + 0.04), P(x + 0.96, y + 0.96), P(x + 0.04, y + 0.96)], sea ? 'sea' : have ? 'lot' : 'lot none');
+        if (sea) [0.25, 0.75].forEach(function (d) { line([P(x + 0.15, y + d), P(x + 0.3, y + d - 0.04), P(x + 0.45, y + d)], 'h'); });
+        if (i < shown) DRAW[b.id](x, y, seed, lvl);
+        if (i === 5 && s.mort[b.id]) { // a red board on the corner lot of a mortgaged business
+          line([P(x + 0.92, y + 0.98, 0), P(x + 0.92, y + 0.98, 0.5)], 'signl');
+          poly([P(x + 0.62, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.5), P(x + 0.98, y + 0.98, 0.28), P(x + 0.62, y + 0.98, 0.28)], 'sign');
+          line([P(x + 0.68, y + 0.98, 0.42), P(x + 0.92, y + 0.98, 0.42)], 'signl'); line([P(x + 0.68, y + 0.98, 0.35), P(x + 0.84, y + 0.98, 0.35)], 'signl');
+        }
+      } });
+    }(i));
+  });
+  for (var t = 0; t < 14; t++) (function (t) { // trees along the two back edges
+    var edge = t % 2, at = 0.8 + Math.floor(t / 2) * 1.9, x = edge ? 0.25 : at, y = edge ? at : 0.25;
+    things.push({ depth: x + y, x: x, draw: function () { tree(x, y, rnd(t + 50)); } });
+  }(t));
+  things.sort(function (a, b) { return a.depth - b.depth || a.x - b.x; }).forEach(function (th) { th.draw(); }); // back to front
+
+  var W = SIZE * HW * 2 + 24, top = 96, H = SIZE * HH * 2 + top + 16;
+  $('map').innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="' + (-W / 2) + ' ' + (-top) + ' ' + W + ' ' + H + '">' + out.join('') + '</svg>';
+  $('map').scrollLeft = (W - $('map').clientWidth) / 2;
+
+  var owned = G.BUSINESSES.filter(function (b) { return G.owned(s, b.id); });
+  $('sub').innerHTML = owned.length ? 'Venture no. ' + (s.run + 1) + ' · <b>' + G.money(G.income(s), true) + '</b> a second' : 'Nothing built yet. Buy a business and it appears here.';
+  $('key').innerHTML = owned.map(function (b) {
+    var n = G.owned(s, b.id);
+    return '<li><span>' + (n === 1 ? b.name : b.plural.charAt(0).toUpperCase() + b.plural.slice(1)) + (s.mort[b.id] ? ' <span class="m">· mortgaged</span>' : '') + '</span><b>' + n + '</b></li>';
+  }).join('');
+}());
+</script>
+</body>
+</html>
