@@ -97,9 +97,9 @@ When a loan is not paid back, you send your own collector, who brings back a qua
 
 ## Selling up
 
-Out of debt, you can sell everything and start the next venture. You lose cash, businesses, managers, training and loans out; you keep reputation and perks.
+Out of debt, you can sell everything and start the next venture. You lose cash, businesses, managers, training and loans out; you keep reputation and landmarks.
 
-**Reputation gained** = `6 × log10(1 + earned in this venture ÷ the debt it began with) × terms`, rounded down: six points for every tenfold earned. Each point adds 10% to everything earned, for good.
+**Reputation gained** = `6 × log10(1 + earned in this venture ÷ the debt it began with) × terms`, rounded down: six points for every tenfold earned. Each point adds 10% to everything earned, for good, whether or not it is later spent on a landmark (`repAll` in the save is all reputation ever earned, `rep` what is left to spend).
 
 **Terms** for the next venture, chosen when selling:
 
@@ -111,14 +111,31 @@ Out of debt, you can sell everything and start the next venture. You lose cash, 
 | Hounded | The collector returns every 45 seconds and doubles his stakes | × 1.5 |
 | Hands on | Shifts pay triple; businesses earn 40% less | × 1.5 |
 
-**Perks**, bought with reputation (level n costs 2n; spent reputation stops adding its 10%):
+**Place** for the next venture, chosen when selling from three on offer (`placesOffered`: the same three for everyone at the same venture number, so there is nothing to reroll). The first venture is in your home town, which has no rule.
 
-| Perk | Each level | Levels |
+| Place | Rule |
+|---|---|
+| A port town | Shipping lines earn ×4, food carts ×2, everything else 30% less |
+| A mill town | Repair garages and chip plants cost half, everything else a quarter more |
+| A seaside resort | Car washes, food carts and laundrettes earn ×2, everything else 40% less |
+| A boom town | Businesses earn double; each copy costs 20% more than the last, not 15% |
+| The capital | Every doubling is a tripling; everything costs half again as much |
+| A ghost town | The debt is halved; businesses earn 30% less |
+
+**Landmarks** are the long game: built with reputation, kept for good, drawn in the town. Ten of them, 1,505 reputation in all. They replaced perks (saves from before get the reputation spent on perks back).
+
+| Landmark | Cost | Effect |
 |---|---|---|
-| Seed money | Start with `$1,000 × level² ×` the venture's scale | 4 |
-| Night staff | 4 more hours counted while away | 4 |
-| Good credit | The shark adds 5 points less on top | 4 |
-| Nerve | The collector's stakes are half again as big | 3 |
+| Railway station | 10 | Each venture starts with cash: 1% of its debt |
+| Lighthouse | 25 | 8 more hours counted while away |
+| Credit union | 40 | The shark adds 10% on a loan, not 30% |
+| Town hall | 60 | The bank charges half the interest |
+| Racecourse | 80 | The collector's stakes double |
+| University | 120 | Managers from five of a business, at half price |
+| Covered market | 170 | Everything costs 10% less |
+| Stock exchange | 230 | A fourth loan out at once |
+| Harbour | 320 | Businesses earn half again as much |
+| Observatory | 450 | Selling up pays half again the reputation |
 
 ## The town
 
@@ -127,6 +144,7 @@ The top of the Businesses tab is an isometric ink drawing of what you own, made 
 - Twelve blocks of six lots, one block per business. Every five copies fills another lot; flats and offices grow taller every 50.
 - Tap a block to pick that business: a card under the town shows what it earns and buys another copy, the same as its line in the list.
 - It reacts to the game: a new building rises and the town slides to it; the collector's car is parked by a business while his wager on it runs (at the town gate for other wagers); the shark's man, in red, stands by your best earner while he takes his cut; a mortgaged business has a red board.
+- The back row has ten plots, one for each landmark: a dashed outline until it is built.
 - A mortgage that ran out leaves boarded-up lots where the business stood, until you own as many as before (`shut` in the save). People you lent to have a house past the right edge of town, with a red cross on the door if they have not paid. Each venture sold leaves a monument on the front edge, shaped by the terms it was run on (`past` in the save, the last twelve).
 - Two fingers make the town bigger or smaller (0.55 to 2 times); the size is remembered.
 - It moves a little: a delivery van once you own ten of anything, factory smoke, ships bobbing, lamps in windows in dark mode. None of it with reduced motion.
@@ -155,7 +173,10 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
   - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work. Not changed.
   - Wagers are close to free and close to worthless. Holding Work (5 shifts a second) won all 39 over four ventures; at exactly 3 a second, 35 of 38. Taking every wager did not clear the debt sooner (27, 33, 32, 49 minutes against 29, 32, 36, 44 declining them): each win takes 1% off the debt, and a wager to own more of one business spends cash where it earns least. Not changed.
   - Hounded pays its extra reputation to a player who declines every wager. Not changed.
-  - Its last section plays as a person would (sessions through the day with the game closed in between, every wager, every creditor, lending, perks). Six ventures take a casual player (3 x 10 minutes a day) about two and a half days, a regular one (70 minutes a day) a day and a third, a keen one (over three hours a day) nine hours. A venture costs 10 to 25 minutes of play whoever plays it.
-  - Perks are a bad buy at present: spending half the reputation on them made every kind of player slower (casual: 3 days 10 hours against 2 days 10 hours), because a venture now pays 4 to 15 reputation and a perk level costs 2 to 8. Not changed.
-  - Staying a day in the black before selling pays 32 to 50 reputation a venture and does not run away: after a week the ventures still take 5 to 15 minutes of play.
+  - Its last section plays as a person would for ninety days (sessions through the day with the game closed in between, every wager, every creditor, lending, the first place on offer, each landmark as soon as it can be afforded).
+  - The debt grew five times every venture until the bot showed it outrunning the twelve businesses at about venture 17 (a day or more of play to clear one). Now five times for the first four new ventures, then half again as much.
+  - A player who stays a day in the black before each sale builds all ten landmarks in six to seven and a half weeks (regular: day 42, casual: day 52), about forty ventures, each still 5 to 15 minutes of play. That is the long game as it stands.
+  - A player who sells the moment the debt is cleared earns about 6 reputation a venture, has 6 landmarks after 120 days, and by venture 50 needs hours of play to clear one. Staying in the black is what the long game asks for.
+  - Places, ventures 2 to 4 without borrowing, against 32, 36, 44 minutes at home: port 26, 34, 46; mill 39, 43, 44; resort 15, 21, 39; boom 22, 24, 29; capital 28, 31, 36; ghost 38, 41, 53. The resort and the boom town are the quick ones; none pays extra reputation.
+  - Perks made every kind of player slower once reputation was reined in (a level cost 2 to 8, a venture paid 4 to 15). Landmarks replaced them, and reputation spent on a landmark keeps adding its 10%.
 - Not measured: a player who makes mistakes (the bot buys what pays back soonest).

@@ -48,6 +48,7 @@
         <button class="buy" id="tc-buy" type="button"><span class="buy-n" id="tc-n"></span><span class="buy-cost" id="tc-cost"></span></button>
       </div>
     </div>
+    <p class="note placenote" id="place-note" hidden></p>
     <div class="listhead">
       <h2>Buy</h2>
       <div class="qty" id="qty" role="group" aria-label="How many to buy at once">
@@ -125,6 +126,11 @@
       <h2 id="next-title">The next venture</h2>
       <dl class="stats" id="next-facts"></dl>
     </section>
+    <section aria-labelledby="where-title">
+      <h2 id="where-title">Where</h2>
+      <p class="note">Three places are on offer. Each bends one rule for the whole venture.</p>
+      <div class="choices" id="places"></div>
+    </section>
     <section aria-labelledby="terms-title">
       <h2 id="terms-title">Its terms</h2>
       <p class="note">Pick one to read it line by line. Lines in bold are where it departs from standard terms.</p>
@@ -132,8 +138,8 @@
       <button class="btn ink" id="sell" type="button"></button>
     </section>
     <section aria-labelledby="perks-title">
-      <h2 id="perks-title">Spend reputation</h2>
-      <p class="note">Each perk lasts for good. Reputation you spend stops adding its 10%.</p>
+      <h2 id="perks-title">Landmarks</h2>
+      <p class="note" id="marks-note"></p>
       <ul class="list" id="perks"></ul>
     </section>
   </div>

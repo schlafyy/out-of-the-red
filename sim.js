@@ -1,11 +1,11 @@
 // Balance check: a bot plays the rules in game.js with the game open the whole time and reports how long each venture takes.
 // Run: node sim.js. In the first sections it never leaves the game and declines wagers unless a row says otherwise;
-// the last section plays as a person would: sessions through the day, the game closed in between, perks bought, wagers taken.
+// the last section plays as a person would: sessions through the day, the game closed in between, landmarks built, places chosen, wagers taken.
 var G = require('./game.js');
 function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 var TAPS = 3, CAP = 72 * 3600, CAP_DAYS = 30 * 86400; // shifts a second while the bot is working; a venture not cleared in three days is given up
 
-// o: { ventures, tapMins (of play, at the start of each venture), day ([[minutes played, minutes away], ...], repeated), perks (ids in the order wanted; up to half the reputation is spent),
+// o: { ventures, tapMins (of play, at the start of each venture), day ([[minutes played, minutes away], ...], repeated), marks (true: build the cheapest landmark whenever it can be afforded), place (id to take when it is on offer, else the first on offer; 'home' stays home), force (id: every later venture is run there, on offer or not),
 //       wager (shifts a second while a wager runs: 5 is holding Work, 0 declines them all), shark: 'repay' | 'buyout', family, mortgage, lend: 'all' | 'safe' | 'fair' | 'wild', stay (minutes in the black before selling), terms: [id for venture 2, 3, ...], seed }
 function play(o) {
   var now = 0, s = G.newState(0), rnd = rng(o.seed || 1), out = [], began = 0, played = 0, clearAt = -1, clearPlayed = 0, slot = 0, left = o.day ? o.day[0][0] * 60 : Infinity, seized = 0, lentOut = 0, lentBad = 0;
@@ -21,7 +21,7 @@ function play(o) {
       };
       G.BUSINESSES.forEach(function (b) {
         consider(G.price(s, b, 1), withOne(b) - inc, function () { G.buy(s, b.id, 1); });
-        if (G.owned(s, b.id) >= G.MANAGER_AT && !s.mgr[b.id]) consider(G.managerCost(b), G.businessIncome(s, b), function () { G.hire(s, b.id, 'f'); });
+        if (G.owned(s, b.id) >= G.managerAt(s) && !s.mgr[b.id]) consider(G.managerCost(s, b), G.businessIncome(s, b), function () { G.hire(s, b.id, 'f'); });
       });
       if (working) consider(G.tapCost(s), TAPS * (G.tapValue(s) - 0.02 * inc), function () { G.train(s); });
       var due = G.payment(s), r = 0.01 * t.interest / 3600;
@@ -34,7 +34,7 @@ function play(o) {
       if (s.cash === before) return; // refused: do not spin
     }
   }
-  while (out.length < o.ventures) {
+  while (out.length < o.ventures && !(o.until && (now > o.until * 1000 || out.done))) {
     if (left-- <= 0) { now += o.day[slot][1] * 60000; slot = (slot + 1) % o.day.length; left = o.day[slot][0] * 60 - 1; } // the game was closed: one long step
     now += 1000; played++;
     var res = G.advance(s, now, rnd), working = played / 60 < o.tapMins;
@@ -72,19 +72,18 @@ function play(o) {
     var done = G.clear(s) && now - clearAt >= (o.stay || 0) * 60000 && G.repGain(s) >= 1, gaveUp = now - began > (o.day ? CAP_DAYS : CAP) * 1000;
     if (done || gaveUp) {
       out.push({ clear: clearAt < 0 ? null : (clearAt - began) / 1000, total: (now - began) / 1000, played: clearAt < 0 ? null : clearPlayed, rep: gaveUp && !done ? 0 : G.repGain(s), earned: s.runEarned, income: G.income(s),
-        interest: s.stats.interest, won: s.stats.won, lost: s.stats.lost, seized: seized, loans: s.stats.loans, lentOut: lentOut, lentBad: lentBad, terms: s.terms });
+        place: s.place, interest: s.stats.interest, won: s.stats.won, lost: s.stats.lost, seized: seized, loans: s.stats.loans, lentOut: lentOut, lentBad: lentBad, terms: s.terms });
       if (!done) break;
       var tl = o.terms || [];
-      G.sell(s, now, tl[Math.min(out.length, tl.length) - 1] || T0.id);
-      var budget = Math.floor(s.rep / 2), bought = true;
-      while (bought) { // one level of each perk wanted in turn, while half the reputation lasts
-        bought = false;
-        (o.perks || []).forEach(function (id) { var c = G.perkCost(s, id); if (c <= budget && G.buyPerk(s, id)) { budget -= c; bought = true; } });
-      }
+      var on = G.placesOffered(s);
+      G.sell(s, now, tl[Math.min(out.length, tl.length) - 1] || T0.id, o.place === 'home' ? '' : on.indexOf(o.place) >= 0 ? o.place : o.place === 'last' ? on[2] : on[0]);
+      if (o.force) { s.place = o.force; s.debt = 0; for (var k2 = 0; k2 < G.PAYMENTS; k2++) s.debt += G.instalment(s, k2); s.cash = G.seedCash(s); }
+      if (o.marks) G.LANDMARKS.forEach(function (m) { G.buyMark(s, m.id); }); // cheapest first: they are listed by price
+      if (!out.done && Object.keys(s.marks).length === G.LANDMARKS.length) out.done = now / 1000;
       began = now; played = 0; clearAt = -1; seized = 0; lentOut = 0; lentBad = 0; s.stats.interest = 0; s.stats.loans = 0; s.stats.won = 0; s.stats.lost = 0;
     }
   }
-  out.rep = s.rep; out.perks = s.perks;
+  out.rep = s.repAll; out.marks = Object.keys(s.marks).length;
   return out;
 }
 
@@ -129,27 +128,30 @@ console.log('\nLending for an hour in the black, venture 1 (average of 8 runs)')
   console.log(pad(kind || 'no lending', 26) + pad('earned ' + G.money(e), 18) + pad('rep +' + rep.toFixed(1), 12) + (kind ? n.toFixed(1) + ' loans, ' + bad.toFixed(1) + ' not repaid' : ''));
 });
 
+console.log('\nPlaces for ventures 2 to 4, whether on offer or not (no borrowing / every creditor)');
+G.PLACES.forEach(function (p) { run(p.id, { force: p.id }); run('  with credit', { force: p.id, shark: 'buyout', family: true, mortgage: true }); });
+
 console.log('\nA player\u2019s days: time on the clock to clear each venture / of which played, and the reputation it paid');
-console.log('(takes every wager holding Work, borrows from everyone, lends to everyone, sells at the first session after clearing unless it says otherwise)');
+console.log('(takes every wager holding Work, borrows from everyone, lends to everyone, takes the first place on offer, builds each landmark when it can, sells at the first session after clearing unless it says otherwise)');
 var DAYS = {
   'casual, 3 x 10 min a day': [[10, 300], [10, 300], [10, 810]],
   'regular, 20 + 20 + 30 min': [[20, 240], [20, 240], [30, 890]],
   'keen, 3 x 45 + 60 min': [[45, 120], [45, 120], [45, 180], [60, 825]],
 };
-var person = { ventures: 6, tapMins: 5, wager: 5, shark: 'buyout', family: true, mortgage: true, lend: 'all' };
-function days(name, extra) {
-  var o = {}; [person, extra].forEach(function (x) { Object.keys(x).forEach(function (k) { o[k] = x[k]; }); });
-  var r = play(o), total = r.reduce(function (a, v) { return a + v.total; }, 0);
-  console.log(pad(name, 30) + r.map(function (v) { return pad(hm(v.clear) + '/' + hm(v.played) + ' +' + v.rep, 19); }).join(''));
-  console.log(pad('', 30) + r.length + ' ventures in ' + hm(total) + ', reputation ' + r.rep + ', won ' + r.reduce(function (a, v) { return a + v.won; }, 0) + ' lost ' + r.reduce(function (a, v) { return a + v.lost; }, 0) +
-    ', seized ' + r.reduce(function (a, v) { return a + v.seized; }, 0) + (Object.keys(r.perks).length ? ', perks ' + JSON.stringify(r.perks) : ''));
+var person = { tapMins: 5, wager: 5, shark: 'buyout', family: true, mortgage: true, lend: 'all', marks: true };
+// Plays until every landmark is built or `days` have passed; prints the first six ventures and how far it got.
+function days(name, extra, limit) {
+  var o = { ventures: 400 }; [person, extra].forEach(function (x) { Object.keys(x).forEach(function (k) { o[k] = x[k]; }); });
+  o.until = (limit || 90) * 86400;
+  var r = play(o), total = r.reduce(function (a, v) { return a + v.total; }, 0), played = r.reduce(function (a, v) { return a + (v.played || 0); }, 0);
+  console.log(pad(name, 30) + r.slice(0, 5).map(function (v) { return pad(hm(v.clear) + '/' + hm(v.played) + ' +' + v.rep, 19); }).join(''));
+  console.log(pad('', 30) + r.length + ' ventures in ' + hm(total) + ' (' + hm(played) + ' played), reputation ' + r.rep + ', landmarks ' + r.marks + ' of ' + G.LANDMARKS.length +
+    (r.done ? ', all built on day ' + Math.ceil(r.done / 86400) : '') + ', wagers ' + r.reduce(function (a, v) { return a + v.won; }, 0) + '-' + r.reduce(function (a, v) { return a + v.lost; }, 0) +
+    ', seized ' + r.reduce(function (a, v) { return a + v.seized; }, 0) + ', last venture cleared in ' + hm(r[r.length - 1].played) + ' of play');
 }
 Object.keys(DAYS).forEach(function (name) {
   console.log('\n' + name);
-  days('  no perks', { day: DAYS[name] });
-  days('  perks: night staff first', { day: DAYS[name], perks: ['away', 'seed', 'credit', 'nerve'] });
-  days('  perks: seed money first', { day: DAYS[name], perks: ['seed', 'credit', 'nerve', 'away'] });
-  days('  stays a day in the black', { day: DAYS[name], stay: 1440, perks: ['away', 'seed', 'credit', 'nerve'] });
-  days('  hard money after the first', { day: DAYS[name], perks: ['away', 'seed', 'credit', 'nerve'], terms: ['hardmoney'] });
-  days('  no borrowing, no wagers', { day: DAYS[name], wager: 0, shark: null, family: false, mortgage: false });
+  days('  sells at once', { day: DAYS[name] });
+  days('  stays a day in the black', { day: DAYS[name], stay: 1440 });
+  days('  stays six hours in the black', { day: DAYS[name], stay: 360 });
 });

@@ -148,22 +148,22 @@
       if (hint) $('note').hidden = true; // the first-run hint has done its job
       ev(b.id === 'train' ? 'train' : 'buy', b.id === 'train' ? s.tap : b.id + ',' + r.amount);
       play(next && G.owned(s, b.id) >= next ? 'double' : 'buy');
-      if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn double.');
+      if (next && G.owned(s, b.id) >= next) note('<b>' + G.owned(s, b.id) + ' ' + b.plural + '.</b> They now earn ' + (G.at(s).mile === 3 ? 'triple' : 'double') + '.');
       persist();
       draw();
     });
     return r;
   });
   var STATS = ['Earned in all', 'Earned in this venture', 'Shifts worked', 'Time played', 'Interest charged', 'Loans taken',
-    'Wagers won', 'Wagers lost', 'Venture', 'Terms', 'Reputation'].map(function (label) {
+    'Wagers won', 'Wagers lost', 'Venture', 'Place', 'Terms', 'Reputation'].map(function (label) {
     var dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = label;
     $('stats').appendChild(dt);
     return $('stats').appendChild(dd);
   });
 
-  // The terms to choose from when selling up, and the perks reputation buys.
-  var nextTerms = 'standard';
+  // The place and the terms to choose from when selling up, and the landmarks reputation builds.
+  var nextTerms = 'standard', nextPlace = '', placeKey = '';
   function facts(id, labels) {
     return labels.map(function (label) {
       var dt = document.createElement('dt'), dd = document.createElement('dd');
@@ -172,7 +172,7 @@
       return $(id).appendChild(dd);
     });
   }
-  var SELLFACTS = facts('sell-facts', ['Reputation you hold', 'Earned in this venture', 'Selling now adds', 'One more point at']);
+  var SELLFACTS = facts('sell-facts', ['Reputation', 'Left to spend', 'Earned in this venture', 'Selling now adds', 'One more point at']);
   var NEXTFACTS = facts('next-facts', ['Venture', 'You will owe', 'You start with', 'You lose', 'You keep']);
   // Each choice opens into its terms sheet when picked.
   var TERMROWS = G.TERMS.map(function (t) {
@@ -191,16 +191,31 @@
     TERMROWS.forEach(function (r) { r.btn.setAttribute('aria-pressed', String(r.t.id === id)); r.dl.hidden = r.t.id !== id; r.box.classList.toggle('on', r.t.id === id); });
   }
   pickTerms('standard');
-  var PERKROWS = G.PERKS.map(function (p) {
+  // The three places on offer change with every venture sold, so their cards are rebuilt then.
+  function drawPlaces() {
+    var on = G.placesOffered(s), key = s.run + '|' + nextPlace;
+    if (on.indexOf(nextPlace) < 0) nextPlace = on[0];
+    if (key === placeKey && key === s.run + '|' + nextPlace) return;
+    placeKey = s.run + '|' + nextPlace;
+    $('places').innerHTML = on.map(function (id) {
+      var p = G.place(id);
+      return '<div class="choice' + (id === nextPlace ? ' on' : '') + '"><button type="button" data-p="' + id + '" aria-pressed="' + (id === nextPlace) + '"><b>' + p.name + '</b><span>' + p.text + '</span></button></div>';
+    }).join('');
+  }
+  $('places').addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-p]');
+    if (b) { nextPlace = b.getAttribute('data-p'); draw(); }
+  });
+  var PERKROWS = G.LANDMARKS.map(function (p) {
     var li = document.createElement('li');
     li.className = 'row';
-    li.innerHTML = '<div class="row-main"><h3>' + p.name + '</h3><p class="row-sub"></p></div><button class="buy" type="button"></button>';
+    li.innerHTML = '<div class="row-main"><h3>' + p.name + '</h3><p class="row-sub">' + p.text + '</p></div><button class="buy" type="button"></button>';
     $('perks').appendChild(li);
-    var pr = { p: p, sub: li.querySelector('.row-sub'), btn: li.querySelector('.buy') };
+    var pr = { p: p, btn: li.querySelector('.buy') };
     pr.btn.addEventListener('click', function () {
-      if (!G.buyPerk(s, p.id)) return;
+      if (!G.buyMark(s, p.id)) return;
       play('buy');
-      ev('perk', p.id + ',' + G.perk(s, p.id));
+      ev('mark', p.id);
       persist();
       draw();
     });
@@ -240,7 +255,7 @@
 
   // ---- the town at the top of Businesses: tap a block to pick that business ----
   var T = window.Town, townKey = '', townSel = null, townAt = null, townCenters = {};
-  var ZOOM_MIN = 0.55, ZOOM_MAX = 2, zoom = 1;
+  var ZOOM_MIN = 0.5, ZOOM_MAX = 2, zoom = 1;
   try { zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, +localStorage.getItem(KEY + '.zoom') || 1)); } catch (e) { /* no storage: the usual size */ }
   var townShown = {};
   G.BUSINESSES.forEach(function (b) { townShown[b.id] = T.shown(G.owned(s, b.id)); });
@@ -260,7 +275,7 @@
     });
     var car = s.wager ? (s.wager.kind === 'own' ? s.wager.id : '') : null, man = G.garnishing(s, now) ? best : null;
     var key = G.BUSINESSES.map(function (b) { return townShown[b.id] + '.' + T.level(G.owned(s, b.id)) + (G.owned(s, b.id) ? 'o' : '') + (s.mort[b.id] ? 'm' : ''); }).join(',') + '|' + townSel + '|' + car + '|' + man +
-      '|' + JSON.stringify(s.shut) + s.lent.map(function (l) { return l.kind + (l.bad ? '!' : ''); }) + '|' + s.past;
+      '|' + JSON.stringify(s.shut) + Object.keys(s.marks) + s.lent.map(function (l) { return l.kind + (l.bad ? '!' : ''); }) + '|' + s.past;
     if (key === townKey) return;
     var first = !townKey, r = T.draw(G, s, { sel: townSel, fresh: fresh, car: car, man: man, t: now / 1000 });
     townKey = key; townCenters = r.centers; townSize = [r.width, r.height];
@@ -359,6 +374,8 @@
     if (!$('p-books').hidden) {
       drawTown(now);
       show($('towncard'), !!townSel);
+      show($('place-note'), s.place !== 'home');
+      put($('place-note'), G.at(s).name + '. ' + G.at(s).text);
       var top = -1; // the last business owned; the next two are shown as what to aim for
       G.BUSINESSES.forEach(function (b, i) { if (G.owned(s, b.id)) top = i; });
       rows.forEach(function (r, i) {
@@ -380,16 +397,16 @@
         r.amount = qty === 'max' ? Math.max(1, most) : +qty;
         var title = b.name + (have ? '<span class="count">×' + have + '</span>' : '');
         if (r.title.innerHTML !== title) r.title.innerHTML = title;
-        put(r.sub, have ? G.money(G.businessIncome(s, b), true) + ' a second' + (next ? ' · doubles at ' + next : '') + (mgr ? (mgr === 'f' ? ' · foreman' : ' · buyer') : '') + (s.mort[b.id] ? ' · mortgaged' : '')
-          : G.money(b.income * G.bonus(s), true) + ' a second each');
+        put(r.sub, have ? G.money(G.businessIncome(s, b), true) + ' a second' + (next ? (G.at(s).mile === 3 ? ' · triples at ' : ' · doubles at ') + next : '') + (mgr ? (mgr === 'f' ? ' · foreman' : ' · buyer') : '') + (s.mort[b.id] ? ' · mortgaged' : '')
+          : G.money(b.income * G.bonus(s) * G.venture(s).income * (G.at(s).inc[b.id] || G.at(s).income) * (G.has(s, 'harbour') ? 1.5 : 1), true) + ' a second each');
         put(r.n, 'Buy ' + r.amount);
         put(r.cost, G.money(G.price(s, b, r.amount)));
-        show(r.extra, !mgr && have >= G.MANAGER_AT);
+        show(r.extra, !mgr && have >= G.managerAt(s));
         if (!r.extra.hidden) {
-          var pay = G.money(G.managerCost(b));
+          var pay = G.money(G.managerCost(s, b));
           put(r.extra.children[0], 'Foreman: earns double · ' + pay);
           put(r.extra.children[1], 'Buyer: copies 25% cheaper · ' + pay);
-          r.extra.children[0].disabled = r.extra.children[1].disabled = G.managerCost(b) > s.cash;
+          r.extra.children[0].disabled = r.extra.children[1].disabled = G.managerCost(s, b) > s.cash;
         }
         r.btn.disabled = most < r.amount;
         var fill = Math.floor(Math.min(100, 100 * s.cash / G.price(s, b, r.amount)));
@@ -420,8 +437,8 @@
       put($('pay-note'), clear ? 'Debt cleared. Everything you earn is doubled.'
         : !due ? 'The bank is paid. Your earnings double once nobody else is owed.'
           : last ? 'All ten instalments are paid. ' + G.money(Math.ceil(s.debt)) + ' is still owed to the bank; pay any amount toward it.'
-            : s.paid ? 'The bank charges ' + v.interest + '% an hour. ' + adds + ' Your earnings double once the bank, the shark and family are all paid.'
-              : 'No interest yet: the bank starts at ' + v.interest + '% an hour with your first repayment. ' + adds);
+            : s.paid ? 'The bank charges ' + v.interest * (G.has(s, 'townhall') ? 0.5 : 1) + '% an hour. ' + adds + ' Your earnings double once the bank, the shark and family are all paid.'
+              : 'No interest yet: the bank starts at ' + v.interest * (G.has(s, 'townhall') ? 0.5 : 1) + '% an hour with your first repayment. ' + adds);
       show($('pay'), !!due);
       show($('refi'), s.shark > 0 && s.debt > 0);
       $('refi').disabled = !G.refiLeft(s);
@@ -484,9 +501,9 @@
 
       show($('lending'), clear);
       if (clear) {
-        var a = s.ask, full = s.lent.length >= G.LEND_SLOTS;
+        var a = s.ask, full = s.lent.length >= G.slots(s);
         put($('ask-text'), a ? a.who + ' asks for ' + G.money(a.amount) + ' and promises ' + G.money(a.back) + ' back in ' + a.secs / 60 + ' minutes.'
-          : full ? 'All three loans are out.' : 'Someone else will ask in ' + clock((s.askAt - now) / 1000) + '.');
+          : full ? 'Every loan you can make is out.' : 'Someone else will ask in ' + clock((s.askAt - now) / 1000) + '.');
         show($('ask-buttons'), !!a);
         if (a) { $('lend').disabled = a.amount > s.cash; put($('lend'), 'Lend ' + G.money(a.amount)); }
         var lk = s.lent.map(function (l) { return l.who + l.back + (l.bad ? 'bad' : clock((l.due - now) / 1000)); }).join('|');
@@ -505,23 +522,25 @@
       var rep = G.repGain(s), pct = function (n) { return '+' + Math.round(n * G.REP_BONUS * 100) + '% earnings'; };
       put($('sell-text'), !clear ? 'Out of debt, you can sell everything and start a bigger venture with a bigger debt. What this one earned becomes reputation, and every point adds 10% to all you earn, for good.'
         : 'You can sell now, or stay and earn more first. The longer you stay, the more reputation you leave with.');
-      [s.rep + ' · ' + pct(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned']
+      drawPlaces();
+      [s.repAll + ' · ' + pct(s.repAll), String(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned']
         .forEach(function (v, i) { put(SELLFACTS[i], v); });
-      ['No. ' + (s.run + 2), G.money(G.nextDebt(s)), G.money(G.nextCash(s)), 'Cash, businesses, managers, training, loans you made', 'Reputation, perks']
+      ['No. ' + (s.run + 2), G.money(G.nextDebt(s, nextPlace)), G.money(G.nextCash(s, nextPlace)), 'Cash, businesses, managers, training, loans you made', 'Reputation, landmarks']
         .forEach(function (v, i) { put(NEXTFACTS[i], v); });
       TERMROWS.forEach(function (r) {
         if (r.dl.hidden) return;
-        var rows = G.termSheet(s, r.t), key = rows.map(function (x) { return x.value; }).join('|');
+        var rows = G.termSheet(s, r.t, nextPlace), key = rows.map(function (x) { return x.value; }).join('|');
         if (key === r.key) return;
         r.key = key;
         r.dl.innerHTML = rows.map(function (x) { return '<dt' + (x.diff ? ' class="diff"' : '') + '>' + x.label + '</dt><dd' + (x.diff ? ' class="diff"' : '') + '>' + x.value + '</dd>'; }).join('');
       });
       PERKROWS.forEach(function (pr) {
-        var lv = G.perk(s, pr.p.id), full = lv >= pr.p.max;
-        put(pr.sub, pr.p.text + ' Level ' + lv + ' of ' + pr.p.max + '.' + (pr.p.id === 'seed' && lv ? ' Now ' + G.money(G.seedCash(s)) + '.' : ''));
-        put(pr.btn, full ? 'Full' : 'Spend ' + G.perkCost(s, pr.p.id));
-        pr.btn.disabled = full || G.perkCost(s, pr.p.id) > s.rep;
+        var full = G.has(s, pr.p.id);
+        put(pr.btn, full ? 'Built' : 'Build · ' + pr.p.cost);
+        pr.btn.disabled = full || pr.p.cost > s.rep;
       });
+      var built = G.LANDMARKS.filter(function (m) { return G.has(s, m.id); }).length;
+      put($('marks-note'), 'Built with reputation, kept for good, and they stand in your town. Reputation you spend still adds its 10%. ' + built + ' of ' + G.LANDMARKS.length + ' built, ' + s.rep + ' reputation to spend.');
       $('sell').disabled = rep < 1;
       put($('sell'), !clear ? 'Clear the debt first' : rep < 1 ? 'Earn more before selling' : 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase());
     }
@@ -529,7 +548,7 @@
     if (!$('p-ledger').hidden) {
       var st = s.stats;
       [G.money(s.earned), G.money(s.runEarned), st.taps.toLocaleString('en'), span(st.secs), G.money(st.interest), String(st.loans),
-        String(st.won), String(st.lost), 'No. ' + (s.run + 1), G.venture(s).name, s.rep + ' · +' + Math.round(s.rep * G.REP_BONUS * 100) + '% earnings']
+        String(st.won), String(st.lost), 'No. ' + (s.run + 1), G.at(s).name, G.venture(s).name, s.repAll + ' · +' + Math.round(s.repAll * G.REP_BONUS * 100) + '% earnings']
         .forEach(function (v, i) { put(STATS[i], v); });
       var key = s.log.length + ':' + (s.log[0] ? s.log[0].at + s.log[0].text : '');
       if (key !== journalKey) {
@@ -605,24 +624,25 @@
   });
   function drawMute() { put($('mute'), muted ? 'Sound is off' : 'Sound is on'); $('mute').setAttribute('aria-pressed', String(!muted)); }
   drawMute();
+  function lower(name) { return name.charAt(0).toLowerCase() + name.slice(1); }
   // an action that waits for the answer to a question first
   function asked(id, question, fn) {
     $(id).addEventListener('click', function () { ask(question()).then(function (a) { if (a && fn(a) !== false) { persist(); draw(); } }); });
   }
   asked('sell', function () {
     return { title: 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase() + '?', yes: 'Sell up',
-      text: 'You lose every business, your managers, your training, the loans you made and the debt-free doubling, and start again owing ' + G.money(G.nextDebt(s)) + '. You keep your reputation and perks.' };
+      text: 'You lose every business, your managers, your training, the loans you made and the debt-free doubling, and start again in ' + lower(G.place(nextPlace).name) + ' owing ' + G.money(G.nextDebt(s, nextPlace)) + '. You keep your reputation and landmarks.' };
   }, function () {
     var rep = G.repGain(s);
-    if (!G.sell(s, Date.now(), nextTerms)) return false;
-    ev('sell', rep + ',' + nextTerms);
+    if (!G.sell(s, Date.now(), nextTerms, nextPlace)) return false;
+    ev('sell', rep + ',' + nextTerms + ',' + s.place);
     pickTerms('standard');
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
   });
   asked('reset', function () {
-    return { title: 'Wipe everything?', yes: 'Wipe it', text: 'Reputation and perks included. You go back to owing ' + G.money(G.BASE_DEBT) + ', and it cannot be undone.' };
+    return { title: 'Wipe everything?', yes: 'Wipe it', text: 'Reputation and landmarks included. You go back to owing ' + G.money(G.BASE_DEBT) + ', and it cannot be undone.' };
   }, function () {
     s = G.newState(Date.now());
     lastSnap = 0;

@@ -3,7 +3,9 @@
   // The first debt is repaid in ten instalments that grow, so they stay within reach as the businesses grow.
   var INSTALMENTS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 250000, 362000];
   var PAYMENTS = INSTALMENTS.length, BASE_DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
-  var DEBT_GROWTH = 5; // each new venture starts with five times the debt of the last
+  // Each of the first four new ventures starts with five times the debt of the last; after that, half again as much.
+  // (At five times throughout, the debt outran the twelve businesses at about the seventeenth venture: a day or more of play to clear one.)
+  var DEBT_GROWTH = 5, DEBT_STEEP = 4, DEBT_LATER = 1.5;
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
   // Reputation from selling up: +10% each. Six points for every tenfold the venture earned, counted in multiples of the debt it began with.
@@ -39,43 +41,74 @@
     { id: 'handson', name: 'Hands on', text: 'Shifts pay triple, businesses earn 40% less. Half again the reputation.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 1, stake: 1, tap: 3, income: 0.6, rep: 1.5 },
   ];
   function T(s) { return TERMS.filter(function (t) { return t.id === s.terms; })[0] || TERMS[0]; }
-  // Lasting perks bought with reputation. Spent reputation no longer adds its 10%. Level n costs 2n.
-  var PERKS = [
-    { id: 'seed', name: 'Seed money', max: 4, text: 'Start each venture with cash in hand.' },
-    { id: 'away', name: 'Night staff', max: 4, text: 'Four more hours counted while you are away.' },
-    { id: 'credit', name: 'Good credit', max: 4, text: 'The shark adds 5 points less on top of a loan.' },
-    { id: 'nerve', name: 'Nerve', max: 3, text: 'The collector\u2019s stakes are half again as big.' },
+  // Where a venture is run: picked when you sell up, from three on offer. Each place bends one rule.
+  var PLACES = [
+    { id: 'home', name: 'Your home town', text: 'Nothing out of the ordinary.' },
+    { id: 'port', name: 'A port town', text: 'Shipping lines earn four times as much and food carts double. Everything else earns 30% less.', income: 0.7, inc: { ships: 4, cart: 2 } },
+    { id: 'mill', name: 'A mill town', text: 'Repair garages and chip plants cost half. Everything else costs a quarter more.', cost: 1.25, costs: { garage: 0.5, chips: 0.5 } },
+    { id: 'resort', name: 'A seaside resort', text: 'Car washes, food carts and laundrettes earn double. Everything else earns 40% less.', income: 0.6, inc: { carwash: 2, cart: 2, laundry: 2 } },
+    { id: 'boom', name: 'A boom town', text: 'Businesses earn double. Each copy costs 20% more than the last, not 15%.', income: 2, growth: 1.2 },
+    { id: 'capital', name: 'The capital', text: 'Every doubling is a tripling. Everything costs half again as much.', cost: 1.5, mile: 3 },
+    { id: 'ghost', name: 'A ghost town', text: 'You owe half as much. Businesses earn 30% less.', income: 0.7, owe: 0.5 },
   ];
-  function perk(s, id) { return s.perks[id] || 0; }
-  function perkCost(s, id) { return 2 * (perk(s, id) + 1); }
-  function buyPerk(s, id) {
-    var p = PERKS.filter(function (x) { return x.id === id; })[0];
-    if (!p || perk(s, id) >= p.max || perkCost(s, id) > s.rep) return false;
-    s.rep -= perkCost(s, id);
-    s.perks[id] = perk(s, id) + 1;
+  PLACES.forEach(function (p) {
+    var d = { income: 1, inc: {}, cost: 1, costs: {}, growth: GROWTH, mile: 2, owe: 1, rep: 1 };
+    Object.keys(d).forEach(function (k) { if (p[k] === undefined) p[k] = d[k]; });
+  });
+  function place(id) { return PLACES.filter(function (p) { return p.id === id; })[0] || PLACES[0]; }
+  function Pl(s) { return place(s.place); }
+  function mix(a) { a = Math.imul(a ^ a >>> 15, 0x2c1b3c6d); a = Math.imul(a ^ a >>> 12, 0x297a2d39); return (a ^ a >>> 15) >>> 0; }
+  // The three places on offer after this venture: the same for everyone at the same venture, so there is nothing to reroll.
+  function placesOffered(s) {
+    var ids = PLACES.slice(1).map(function (p) { return p.id; }), out = [];
+    while (out.length < 3) out.push(ids.splice(mix((s.run + 1) * 97 + out.length) % ids.length, 1)[0]);
+    return out;
+  }
+  // Landmarks: bought with reputation, kept for good, and they stand in the town from then on.
+  // Reputation spent still adds its 10%: `repAll` is all you ever earned, `rep` is what is left to spend.
+  var LANDMARKS = [
+    { id: 'station', name: 'Railway station', cost: 10, text: 'Every venture starts with cash in hand: 1% of its debt.' },
+    { id: 'lighthouse', name: 'Lighthouse', cost: 25, text: 'Eight more hours counted while you are away.' },
+    { id: 'creditunion', name: 'Credit union', cost: 40, text: 'The loan shark adds 10% on top of a loan, not 30%.' },
+    { id: 'townhall', name: 'Town hall', cost: 60, text: 'The bank charges half the interest.' },
+    { id: 'racecourse', name: 'Racecourse', cost: 80, text: 'The collector\u2019s stakes are twice as big.' },
+    { id: 'university', name: 'University', cost: 120, text: 'Managers from five of a business, at half the price.' },
+    { id: 'market', name: 'Covered market', cost: 170, text: 'Everything costs 10% less.' },
+    { id: 'exchange', name: 'Stock exchange', cost: 230, text: 'A fourth loan out at once when you lend.' },
+    { id: 'harbour', name: 'Harbour', cost: 320, text: 'Businesses earn half again as much.' },
+    { id: 'observatory', name: 'Observatory', cost: 450, text: 'Selling up pays half again the reputation.' },
+  ];
+  function has(s, id) { return s.marks[id] === true; }
+  function buyMark(s, id) {
+    var m = LANDMARKS.filter(function (x) { return x.id === id; })[0];
+    if (!m || has(s, id) || m.cost > s.rep) return false;
+    s.rep -= m.cost;
+    s.marks[id] = true;
+    entry(s, 'Built: the ' + m.name.toLowerCase(), '\u2212' + m.cost + ' reputation');
     return true;
   }
-  function seedCash(s) { return 1000 * perk(s, 'seed') * perk(s, 'seed') * scale(s); }
-  function awayCap(s) { return AWAY_CAP + 4 * 3600 * perk(s, 'away'); }
-  function loanFee(s) { return SHARK_FEE - 0.05 * perk(s, 'credit'); }
+  function unit(s) { return scale(s) * Pl(s).owe; } // how many times the first debt this venture began with
+  function seedCash(s) { return has(s, 'station') ? 0.01 * BASE_DEBT * unit(s) : 0; }
+  function awayCap(s) { return AWAY_CAP + (has(s, 'lighthouse') ? 8 * 3600 : 0); }
+  function loanFee(s) { return has(s, 'creditunion') ? 0.1 : SHARK_FEE; }
   // A manager for a business you own ten of: the foreman doubles what it earns, the buyer makes its copies a quarter cheaper. One or the other.
-  var MANAGER_AT = 10;
-  function managerCost(b) { return 25 * b.cost; }
+  function managerAt(s) { return has(s, 'university') ? 5 : 10; }
+  function managerCost(s, b) { return 25 * b.cost * (has(s, 'university') ? 0.5 : 1); }
   function hire(s, id, kind) {
     var b = find(id);
-    if (!b || (kind !== 'f' && kind !== 'b') || s.mgr[id] || owned(s, id) < MANAGER_AT || managerCost(b) > s.cash) return false;
-    s.cash -= managerCost(b);
+    if (!b || (kind !== 'f' && kind !== 'b') || s.mgr[id] || owned(s, id) < managerAt(s) || managerCost(s, b) > s.cash) return false;
+    s.cash -= managerCost(s, b);
     s.mgr[id] = kind;
-    entry(s, (kind === 'f' ? 'Foreman' : 'Buyer') + ' hired for the ' + b.plural, money(-managerCost(b)));
+    entry(s, (kind === 'f' ? 'Foreman' : 'Buyer') + ' hired for the ' + b.plural, money(-managerCost(s, b)));
     return true;
   }
-  function priceMult(s, b) { return T(s).cost * (s.mgr[b.id] === 'b' ? 0.75 : 1); }
-  function price(s, b, n) { return cost(b, owned(s, b.id), n, priceMult(s, b)); }
-  function afford(s, b, cash) { return maxBuy(b, owned(s, b.id), cash === undefined ? s.cash : cash, priceMult(s, b)); }
+  function priceMult(s, b) { return T(s).cost * (Pl(s).costs[b.id] || Pl(s).cost) * (has(s, 'market') ? 0.9 : 1) * (s.mgr[b.id] === 'b' ? 0.75 : 1); }
+  function price(s, b, n) { return cost(b, owned(s, b.id), n, priceMult(s, b), Pl(s).growth); }
+  function afford(s, b, cash) { return maxBuy(b, owned(s, b.id), cash === undefined ? s.cash : cash, priceMult(s, b), Pl(s).growth); }
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
-    return { v: 3, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
-      terms: 'standard', perks: {}, mgr: {},
+    return { v: 4, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0, repAll: 0,
+      terms: 'standard', place: 'home', marks: {}, mgr: {},
       shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0, shut: {}, past: [],
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
@@ -89,42 +122,44 @@
     var m = Math.round(secs / 60);
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
-  function scale(s) { return Math.pow(DEBT_GROWTH, s.run); }
+  function scaleAt(run) { return Math.pow(DEBT_GROWTH, Math.min(run, DEBT_STEEP)) * Math.pow(DEBT_LATER, Math.max(0, run - DEBT_STEEP)); }
+  function scale(s) { return scaleAt(s.run); }
   // `debt` is what the bank is owed; the loan shark and family keep their own books.
   function owes(s) { return s.debt + s.shark + s.family; }
   function clear(s) { return owes(s) <= 0; }
   // Every repayment adds 10% to all earnings, being out of debt doubles them, reputation adds 10% a point.
-  function bonus(s) { return (1 + T(s).repay * s.paid) * (clear(s) ? 2 : 1) * (1 + REP_BONUS * s.rep); }
+  function bonus(s) { return (1 + T(s).repay * s.paid) * (clear(s) ? 2 : 1) * (1 + REP_BONUS * s.repAll); }
   function doubles(n) { return MILESTONES.filter(function (m) { return n >= m; }).length; }
   function nextMilestone(n) { return MILESTONES.filter(function (m) { return n < m; })[0] || 0; }
-  function businessIncome(s, b) { return owned(s, b.id) * b.income * Math.pow(2, doubles(owned(s, b.id))) * bonus(s) * T(s).income * (s.mgr[b.id] === 'f' ? 2 : 1) * (s.mort[b.id] ? 0.5 : 1); }
+  function businessIncome(s, b) { return owned(s, b.id) * b.income * Math.pow(Pl(s).mile, doubles(owned(s, b.id))) * bonus(s) * T(s).income * (Pl(s).inc[b.id] || Pl(s).income) * (has(s, 'harbour') ? 1.5 : 1) * (s.mgr[b.id] === 'f' ? 2 : 1) * (s.mort[b.id] ? 0.5 : 1); }
   function income(s) { return BUSINESSES.reduce(function (sum, b) { return sum + businessIncome(s, b); }, 0); }
   // A tap also pays 2% of a second's income, so working stays worth it later on.
   function tapValue(s) { return Math.pow(2, s.tap) * bonus(s) * T(s).tap + 0.02 * income(s); }
   function tapCost(s) { return TAP_COST * Math.pow(TAP_GROWTH, s.tap); }
   // No interest until the first repayment: a new player's debt does not climb before they can do anything about it.
   function charging(s) { return s.debt > 0 && s.paid > 0; }
-  function rate(s) { return RATE * T(s).interest; }
+  function rate(s) { return RATE * T(s).interest * (has(s, 'townhall') ? 0.5 : 1); }
   function interest(s) { return ((charging(s) ? s.debt * rate(s) : 0) + s.shark * SHARK_RATE) / 3600; } // a second, bank and shark together
 
-  // `mult` is the discount from the venture's terms and a buyer; callers with a game in hand use price() and afford().
-  function cost(b, have, n, mult) { return Math.ceil((mult || 1) * b.cost * Math.pow(GROWTH, have) * (Math.pow(GROWTH, n) - 1) / (GROWTH - 1)); }
-  function maxBuy(b, have, cash, mult) {
-    var n = Math.floor(Math.log(cash * (GROWTH - 1) / ((mult || 1) * b.cost * Math.pow(GROWTH, have)) + 1) / Math.log(GROWTH));
-    while (n > 0 && cost(b, have, n, mult) > cash) n--; // rounding can overshoot by one
+  // `mult` is the discount from the venture's terms, its place and a buyer; `g` is how much dearer each copy is. Callers with a game in hand use price() and afford().
+  function cost(b, have, n, mult, g) { g = g || GROWTH; return Math.ceil((mult || 1) * b.cost * Math.pow(g, have) * (Math.pow(g, n) - 1) / (g - 1)); }
+  function maxBuy(b, have, cash, mult, g) {
+    g = g || GROWTH;
+    var n = Math.floor(Math.log(cash * (g - 1) / ((mult || 1) * b.cost * Math.pow(g, have)) + 1) / Math.log(g));
+    while (n > 0 && cost(b, have, n, mult, g) > cash) n--; // rounding can overshoot by one
     return Math.max(0, n);
   }
   function find(id) { return BUSINESSES.filter(function (b) { return b.id === id; })[0]; }
 
   function gain(s, amount) { s.cash += amount; s.earned += amount; s.runEarned += amount; }
   function buy(s, id, n) {
-    var b = find(id), price = b && n > 0 ? cost(b, owned(s, id), n, priceMult(s, b)) : Infinity;
+    var b = find(id), price = b && n > 0 ? cost(b, owned(s, id), n, priceMult(s, b), Pl(s).growth) : Infinity;
     if (price > s.cash) return false;
     s.cash -= price;
     var was = doubles(owned(s, id));
     s.owned[id] = owned(s, id) + n;
     if (owned(s, id) >= s.shut[id]) delete s.shut[id]; // rebuilt to what it was before the bank took its half
-    if (doubles(owned(s, id)) > was) entry(s, owned(s, id) + ' ' + b.plural + ': they now earn double');
+    if (doubles(owned(s, id)) > was) entry(s, owned(s, id) + ' ' + b.plural + ': they now earn ' + (Pl(s).mile === 3 ? 'triple' : 'double'));
     return true;
   }
   function train(s) {
@@ -158,8 +193,8 @@
     if (clear(s)) cleared(s);
   }
   // The bank's next instalment; after the tenth, whatever interest and bought-out loans have left.
-  function instalment(s, i) { return INSTALMENTS[i] * scale(s); }
-  function payment(s) { return s.debt <= 0 ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * scale(s), s.debt) : s.debt; }
+  function instalment(s, i) { return INSTALMENTS[i] * unit(s); }
+  function payment(s) { return s.debt <= 0 ? 0 : s.paid < PAYMENTS ? Math.min(INSTALMENTS[s.paid] * unit(s), s.debt) : s.debt; }
   // What a press of the pay button would take now: a whole instalment, or any cash toward the rest. 0 = cannot pay.
   function payable(s) {
     var due = payment(s);
@@ -267,12 +302,13 @@
   }
   function lend(s, now) {
     var a = s.ask;
-    if (!a || a.amount > s.cash || s.lent.length >= LEND_SLOTS) return false;
+    if (!a || a.amount > s.cash || s.lent.length >= slots(s)) return false;
     s.cash -= a.amount;
     s.lent.push({ kind: a.kind, who: a.who, amount: a.amount, back: a.back, due: now + a.secs * 1000, bad: false });
     s.ask = null; s.askAt = now + ASK_WAIT * 1000;
     return true;
   }
+  function slots(s) { return LEND_SLOTS + (has(s, 'exchange') ? 1 : 0); }
   function pass(s, now) {
     if (!s.ask) return false;
     s.ask = null; s.askAt = now + ASK_WAIT * 1000;
@@ -303,7 +339,7 @@
       }
     });
     s.lent = s.lent.filter(function (l) { return !l.done; });
-    if (clear(s) && !s.ask && s.lent.length < LEND_SLOTS && now >= s.askAt) s.ask = makeAsk(s, rnd);
+    if (clear(s) && !s.ask && s.lent.length < slots(s) && now >= s.askAt) s.ask = makeAsk(s, rnd);
     return out;
   }
 
@@ -312,7 +348,7 @@
   function stakeFor(s) {
     var mins = income(s) * 60;
     // out of debt the stake is a minute of income in cash, and never more than you hold: a loss can always be paid in full
-    var m = T(s).stake * (1 + 0.5 * perk(s, 'nerve'));
+    var m = T(s).stake * (has(s, 'racecourse') ? 2 : 1);
     return Math.ceil(clear(s) ? Math.max(1, Math.min(Math.max(mins, 1000) * m, s.cash)) : 0.01 * owes(s) * m); // in debt: 1% of it, so a keen player trims the debt without erasing it
   }
   // An offer names the task and the stake; its target and time are set from where you stand when you take it,
@@ -379,40 +415,43 @@
   }
 
   // ---- selling up: a bigger venture, with reputation that lasts ----
-  function repRaw(s) { return REP_K * Math.log10(1 + s.runEarned / (BASE_DEBT * scale(s))) * T(s).rep + 1e-9; }
+  function repMult(s) { return REP_K * T(s).rep * Pl(s).rep * (has(s, 'observatory') ? 1.5 : 1); }
+  function repRaw(s) { return repMult(s) * Math.log10(1 + s.runEarned / (BASE_DEBT * unit(s))) + 1e-9; }
   function repGain(s) { return clear(s) ? Math.floor(repRaw(s)) : 0; }
-  function nextDebt(s) { return BASE_DEBT * scale(s) * DEBT_GROWTH; }
-  function nextCash(s) { return seedCash(s) * DEBT_GROWTH; }
+  // `at` is the place the next venture would be run in.
+  function nextDebt(s, at) { return BASE_DEBT * scaleAt(s.run + 1) * place(at).owe; }
+  function nextCash(s, at) { return has(s, 'station') ? 0.01 * nextDebt(s, at) : 0; }
   // What this venture must have earned for the next point of reputation.
-  function nextRepAt(s) { return BASE_DEBT * scale(s) * (Math.pow(10, (Math.floor(repRaw(s)) + 1) / (REP_K * T(s).rep)) - 1); }
+  function nextRepAt(s) { return BASE_DEBT * unit(s) * (Math.pow(10, (Math.floor(repRaw(s)) + 1) / repMult(s)) - 1); }
   // The terms written out line by line for the venture that would follow this one. `diff` marks a line that departs from standard terms.
-  function termSheet(s, t) {
-    var debt = nextDebt(s), secs = OFFER_WAIT * t.wait, o = TERMS[0];
+  function termSheet(s, t, at) {
+    var debt = nextDebt(s, at), secs = OFFER_WAIT * t.wait, o = TERMS[0];
     function pct(x) { return Math.round(Math.abs(x) * 100) + '%'; }
     function vs(x) { return x === 1 ? 'The usual' : x === 2 ? 'Double' : x === 3 ? 'Triple' : pct(x - 1) + (x > 1 ? ' more' : ' less'); }
     return [
       ['Interest', pct(RATE * t.interest) + ' an hour', t.interest !== o.interest],
       ['On the whole debt', money(debt * RATE * t.interest) + ' an hour', t.interest !== o.interest],
       ['Each repayment adds', pct(t.repay) + ' to earnings', t.repay !== o.repay],
-      ['Shark, family, mortgages', t.shark ? 'Shark adds ' + pct(loanFee(s)) : 'Nobody lends', t.shark !== o.shark],
+      ['Lenders', t.shark ? 'Shark adds ' + pct(loanFee(s)) : 'Nobody lends', t.shark !== o.shark],
       ['Prices', vs(t.cost), t.cost !== o.cost],
       ['The collector calls', 'Every ' + (secs < 60 ? secs + ' seconds' : secs / 60 + ' minutes'), t.wait !== o.wait],
-      ['His first stake', money(0.01 * debt * t.stake * (1 + 0.5 * perk(s, 'nerve'))), t.stake !== o.stake],
+      ['His first stake', money(0.01 * debt * t.stake * (has(s, 'racecourse') ? 2 : 1)), t.stake !== o.stake],
       ['A shift pays', vs(t.tap), t.tap !== o.tap],
       ['Businesses earn', vs(t.income), t.income !== o.income],
       ['Reputation at the end', vs(t.rep), t.rep !== o.rep],
     ].map(function (r) { return { label: r[0], value: r[1], diff: r[2] }; });
   }
   var PAST_MAX = 12;
-  function sell(s, now, terms) {
-    var got = repGain(s), next = TERMS.filter(function (t) { return t.id === terms; })[0] || TERMS[0];
+  function sell(s, now, terms, at) {
+    var got = repGain(s), offered = placesOffered(s), next = TERMS.filter(function (t) { return t.id === terms; })[0] || TERMS[0];
     if (got < 1) return false;
-    s.rep += got;
+    s.rep += got; s.repAll += got;
     s.run++;
+    s.place = offered.indexOf(at) >= 0 ? at : 'home';
     s.past = s.past.concat(s.terms).slice(-PAST_MAX); s.shut = {}; // the terms each venture was run on: the town puts up a monument for each
     s.cash = seedCash(s); s.runEarned = 0; s.owned = {}; s.mgr = {}; s.tap = 0; s.paid = 0; s.terms = next.id;
-    s.debt = BASE_DEBT * scale(s);
-    entry(s, 'Sold up: venture no. ' + (s.run + 1) + ' begins', '+' + got + ' reputation');
+    s.debt = BASE_DEBT * unit(s);
+    entry(s, 'Sold up: no. ' + (s.run + 1) + ' begins' + (s.place === 'home' ? '' : ' in ' + Pl(s).name.charAt(0).toLowerCase() + Pl(s).name.slice(1)), '+' + got + ' reputation');
     s.sharkAt = 0; s.offer = null; s.wager = null; s.offerAt = now + wait(s) * 1000;
     s.shark = 0; s.family = 0; s.familyOff = false; s.trust = 0; s.refi = 0; s.mort = {}; s.lent = []; s.ask = null; s.askAt = now;
     return true;
@@ -477,12 +516,17 @@
     s.paid = Math.floor(num(d.paid, PAYMENTS));
     s.run = Math.floor(num(d.run, 100));
     if (TERMS.some(function (t) { return t.id === d.terms; })) s.terms = d.terms;
-    PERKS.forEach(function (p) { var l = Math.floor(num(d.perks && d.perks[p.id], p.max)); if (l) s.perks[p.id] = l; });
+    if (PLACES.some(function (p) { return p.id === d.place; })) s.place = d.place;
+    LANDMARKS.forEach(function (m) { if (d.marks && d.marks[m.id] === true) s.marks[m.id] = true; });
     BUSINESSES.forEach(function (b) { var k = d.mgr && d.mgr[b.id]; if (k === 'f' || k === 'b') s.mgr[b.id] = k; });
     s.rep = Math.floor(num(d.rep, 1e9));
     // saves from before reputation was reined in, twice: what they hold is recounted the new way (337 became 61, 61 becomes 26)
-    if (d.v !== 2 && d.v !== 3) s.rep = Math.floor(2 * Math.cbrt(s.rep * s.rep / 4) + 1e-9);
-    if (d.v !== 3) s.rep = Math.floor(REP_K * Math.log10(1 + Math.pow(s.rep / 2, 3)) + 1e-9);
+    var v = typeof d.v === 'number' ? d.v : 1;
+    if (v < 2) s.rep = Math.floor(2 * Math.cbrt(s.rep * s.rep / 4) + 1e-9);
+    if (v < 3) s.rep = Math.floor(REP_K * Math.log10(1 + Math.pow(s.rep / 2, 3)) + 1e-9);
+    // saves from before landmarks: perks are gone, and what was spent on them (level n cost 2n) is handed back
+    if (v < 4) ['seed', 'away', 'credit', 'nerve'].forEach(function (id) { var l = Math.floor(num(d.perks && d.perks[id], 4)); s.rep += l * (l + 1); });
+    s.repAll = v >= 4 ? Math.max(s.rep, Math.floor(num(d.repAll, 1e9))) : s.rep;
     BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.owned && d.owned[b.id], 5000)); if (n) s.owned[b.id] = n; });
     // saves from before interest had no debt: it was the instalments still to pay
     s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);
@@ -504,7 +548,7 @@
       if (out) { r.due = num(l.due, now + 300000); r.bad = l.bad === true; } else r.secs = num(l.secs, 3600) || 180;
       return r;
     };
-    if (Array.isArray(d.lent)) s.lent = d.lent.slice(0, 50).map(function (l) { return loan(l, true); }).filter(Boolean).slice(0, LEND_SLOTS);
+    if (Array.isArray(d.lent)) s.lent = d.lent.slice(0, 50).map(function (l) { return loan(l, true); }).filter(Boolean).slice(0, slots(s));
     s.ask = loan(d.ask, false);
     s.askAt = num(d.askAt, now + ASK_WAIT * 1000);
     if (!s.debt || clear(s)) s.paid = PAYMENTS;
@@ -546,8 +590,8 @@
 
   var api = {
     BASE_DEBT: BASE_DEBT, PAYMENTS: PAYMENTS, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP, SHARK_FEE: SHARK_FEE, REP_BONUS: REP_BONUS,
-    TERMS: TERMS, venture: T, PERKS: PERKS, perk: perk, perkCost: perkCost, buyPerk: buyPerk, seedCash: seedCash, awayCap: awayCap, loanFee: loanFee,
-    MANAGER_AT: MANAGER_AT, managerCost: managerCost, hire: hire, price: price, afford: afford,
+    TERMS: TERMS, venture: T, PLACES: PLACES, place: place, at: Pl, placesOffered: placesOffered, LANDMARKS: LANDMARKS, has: has, buyMark: buyMark, seedCash: seedCash, awayCap: awayCap, loanFee: loanFee,
+    managerAt: managerAt, managerCost: managerCost, slots: slots, hire: hire, price: price, afford: afford,
     newState: newState, owned: owned, clear: clear, bonus: bonus, nextMilestone: nextMilestone, businessIncome: businessIncome,
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,
     buy: buy, train: train, tap: tap, instalment: instalment, payment: payment, payable: payable, pay: pay, loanAmount: loanAmount, sharkWait: sharkWait,

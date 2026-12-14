@@ -234,26 +234,58 @@ assert(G.price(m2, papers, can2) <= m2.cash && G.price(m2, papers, can2 + 1) > m
 var cashBefore = m2.cash; G.buy(m2, 'papers', 1);
 assert.strictEqual(cashBefore - m2.cash, Math.ceil(0.75 * 15 * Math.pow(1.15, 10)));
 
-// ---- reputation perks ----
-var q = G.newState(0); q.offerAt = 1e15; q.rep = 5;
-assert.strictEqual(G.buyPerk(q, 'seed'), true);
-assert.strictEqual(q.rep, 3);
-near(G.tapValue(q), 1.3, 'spent reputation no longer pays its 10%');
-assert.strictEqual(G.buyPerk(q, 'seed'), false, 'level two costs 4');
-assert.strictEqual(G.buyPerk(q, 'nothing'), false);
-q.rep = 40;
-G.buyPerk(q, 'away'); assert.strictEqual(G.awayCap(q), 12 * 3600);
-G.buyPerk(q, 'credit'); G.borrow(q, 1000); near(q.shark, 500 * 1.25);
-G.buyPerk(q, 'nerve'); q.offerAt = 0; G.settle(q, 2000, seq([0.9]));
-assert.strictEqual(q.offer.stake, Math.ceil(0.01 * G.owes(q) * 1.5));
-for (i = 0; i < 9; i++) G.buyPerk(q, 'nerve');
-assert.strictEqual(G.perk(q, 'nerve'), 3, 'perks have a top level');
+// ---- landmarks ----
+var q = G.newState(0); q.offerAt = 1e15; q.rep = q.repAll = 12;
+assert.strictEqual(G.buyMark(q, 'station'), true);
+assert.deepStrictEqual([q.rep, q.repAll], [2, 12]);
+near(G.tapValue(q), 2.2, 'spent reputation still pays its 10%');
+assert.strictEqual(G.buyMark(q, 'station'), false, 'built once');
+assert.strictEqual(G.buyMark(q, 'lighthouse'), false, 'costs 25');
+assert.strictEqual(G.buyMark(q, 'nothing'), false);
+q.rep = 200; q.repAll = 210;
+G.buyMark(q, 'lighthouse'); assert.strictEqual(G.awayCap(q), 16 * 3600);
+G.buyMark(q, 'creditunion'); G.borrow(q, 1000); near(q.shark, 500 * 1.1);
+G.buyMark(q, 'racecourse'); q.offerAt = 0; G.settle(q, 2000, seq([0.9]));
+assert.strictEqual(q.offer.stake, Math.ceil(0.01 * G.owes(q) * 2));
+var lm = G.newState(0); lm.rep = 5000; lm.owned.papers = 5; lm.cash = 1000; lm.paid = 1;
+assert.strictEqual(G.hire(lm, 'papers', 'f'), false, 'ten of a business for a manager');
+G.buyMark(lm, 'university'); assert.strictEqual(G.hire(lm, 'papers', 'f'), true); assert.strictEqual(lm.cash, 1000 - 187.5);
+var was = G.income(lm); G.buyMark(lm, 'harbour'); near(G.income(lm), was * 1.5); near(G.tapValue(lm), 1.1 + 0.02 * was * 1.5, 'shifts are not businesses');
+G.buyMark(lm, 'market'); assert.strictEqual(G.price(lm, papers, 1), Math.ceil(0.9 * 15 * Math.pow(1.15, 5)));
+G.buyMark(lm, 'townhall'); near(G.interest(lm), lm.debt * 0.005 / 3600);
+G.buyMark(lm, 'exchange'); assert.strictEqual(G.slots(lm), 4);
+lm.debt = 0; lm.paid = 10; lm.runEarned = 4e6; var plain = G.repGain(lm);
+G.buyMark(lm, 'observatory'); assert.deepStrictEqual([plain, G.repGain(lm)], [4, 6]);
+assert.strictEqual(lm.rep, 5000 - 1350);
+var late = G.newState(0); late.run = 4; assert.strictEqual(G.nextDebt(late), 937.5e6, 'from the fifth venture on the debt grows by half'); late.run = 6; assert.strictEqual(G.instalment(late, 0), 1406250);
+assert.deepStrictEqual(G.load(G.save(lm), 1).marks, lm.marks);
+
+// ---- places ----
+var pl = G.newState(0); pl.debt = 0; pl.paid = 10; pl.runEarned = 4e6;
+var on = G.placesOffered(pl);
+assert(on.length === 3 && on.indexOf('home') < 0 && on[0] !== on[1] && on[1] !== on[2] && on[0] !== on[2]);
+assert.deepStrictEqual(G.placesOffered(pl), on, 'the same three however often you look');
+G.sell(pl, 0, 'standard', G.PLACES.filter(function (p) { return p.id !== 'home' && on.indexOf(p.id) < 0; })[0].id);
+assert.strictEqual(pl.place, 'home', 'a place that was not on offer');
+pl.debt = 0; pl.paid = 10; pl.runEarned = 1e9; on = G.placesOffered(pl);
+G.sell(pl, 0, 'standard', on[1]); assert.strictEqual(pl.place, on[1]);
+assert.strictEqual(G.load(G.save(pl), 1).place, on[1]);
+var gh = G.newState(0); gh.run = 1; gh.place = 'ghost'; gh.owned.papers = 1;
+assert.deepStrictEqual([G.instalment(gh, 0), G.payment(gh), G.nextDebt(gh, 'ghost'), G.nextDebt(gh)], [2500, 2500, 12500000, 25000000]);
+near(G.income(gh), 0.14);
+gh.debt = 0; gh.paid = 10; gh.runEarned = 10e6; assert.strictEqual(G.repGain(gh), 4, 'counted against the halved debt');
+gh.place = 'boom'; assert.strictEqual(G.price(gh, papers, 1), 18); near(G.income(gh), 0.4 * 4);
+assert(G.price(gh, papers, G.afford(gh, papers, 5000)) <= 5000 && G.price(gh, papers, G.afford(gh, papers, 5000) + 1) > 5000);
+gh.place = 'capital'; gh.owned.papers = 10; near(G.income(gh), 10 * 0.2 * 3 * 4); assert.strictEqual(G.price(gh, papers, 1), Math.ceil(1.5 * 15 * Math.pow(1.15, 10)));
+gh.place = 'port'; gh.owned = { papers: 1, ships: 1 }; near(G.income(gh), (0.2 * 0.7 + 480000 * 4) * 4);
+gh.place = 'mill'; assert.deepStrictEqual([G.price(gh, G.find('garage'), 1), G.price(gh, G.find('shop'), 1)], [1e6, 200000]);
+assert.strictEqual(G.load('{"place":"the moon"}', 1).place, 'home');
 
 // ---- terms ----
 q.debt = 0; q.shark = 0; q.paid = 10; q.runEarned = 4e6; q.owned.papers = 20; q.mgr.papers = 'f';
 var repBefore = q.rep;
 assert.strictEqual(G.sell(q, 5000, 'nocredit'), true);
-assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 4, 5000, {}, 5000000]);
+assert.deepStrictEqual([q.terms, q.rep, q.cash, q.mgr, q.debt], ['nocredit', repBefore + 4, 50000, {}, 5000000]);
 assert.strictEqual(G.borrow(q, 1e9), false, 'no loans on these terms');
 assert.strictEqual(G.price(q, papers, 1), Math.ceil(0.9 * 15));
 assert.strictEqual(G.askFamily(q, 1e9), false, 'nor from family');
@@ -263,7 +295,7 @@ assert.strictEqual(G.repGain(q), 1, 'counted against the bigger debt: 6 x log10(
 q.runEarned = 40e6; assert.strictEqual(G.repGain(q), 7, 'a quarter more reputation than the 5 of standard terms');
 G.sell(q, 5000, 'hardmoney'); q.paid = 1;
 near(G.interest(q), q.debt * 0.5 / 3600);
-near(G.tapValue(q), 1.15 * (1 + 0.1 * q.rep));
+near(G.tapValue(q), 1.15 * (1 + 0.1 * q.repAll));
 var hs = G.newState(0); hs.terms = 'handson'; hs.owned.papers = 5;
 near(G.income(hs), 0.6);
 near(G.tapValue(hs), 3 + 0.02 * 0.6);
@@ -279,8 +311,8 @@ assert.strictEqual(G.venture(ho).name, 'Hounded');
 var keys = fs.readFileSync(__dirname + '/game.js', 'utf8').split('var api = {')[1].split('};')[0].match(/\b(\w+):/g);
 assert.strictEqual(keys.length, new Set(keys).size, 'no name is exported twice');
 [m, m2, q].forEach(function (x) { x.at = 5e11; if (x.offerAt > 1e12) x.offerAt = 0; assert.deepStrictEqual(G.load(G.save(x), 1e12), x); });
-var junk = G.load('{"terms":"free money","perks":{"seed":99,"hack":3},"mgr":{"papers":"z","carwash":"f","nope":"f"}}', 9);
-assert.deepStrictEqual([junk.terms, junk.perks, junk.mgr], ['standard', { seed: 4 }, { carwash: 'f' }]);
+var junk = G.load('{"v":4,"terms":"free money","marks":{"station":true,"hack":true,"harbour":1},"mgr":{"papers":"z","carwash":"f","nope":"f"}}', 9);
+assert.deepStrictEqual([junk.terms, junk.marks, junk.mgr], ['standard', { station: true }, { carwash: 'f' }]);
 
 // ---- saves: round trip, old saves, and rubbish gives a clean game ----
 c.offer = null; G.settle(c, 2e7, seq([0.9])); G.accept(c, 2e7);
@@ -311,13 +343,13 @@ assert(/e/.test(G.money(1e40)));
 var ts = G.newState(0); ts.debt = 0; ts.paid = 10; ts.runEarned = 1e6; // repGain 1 on standard terms
 near(G.nextRepAt(ts), 1e6 * (Math.pow(10, 2 / 6) - 1), 'the second point');
 ts.runEarned = G.nextRepAt(ts); assert.strictEqual(G.repGain(ts), 2);
-ts.perks.seed = 2; assert.strictEqual(G.nextCash(ts), 20000);
+assert.strictEqual(G.nextCash(ts), 0); ts.marks.station = true; assert.strictEqual(G.nextCash(ts), 50000);
 var sheet = function (id) { var o = {}; G.termSheet(ts, G.TERMS.filter(function (t) { return t.id === id; })[0]).forEach(function (r) { o[r.label] = r; }); return o; };
 assert(G.termSheet(ts, G.TERMS[0]).every(function (r) { return !r.diff; }), 'standard terms depart from nothing');
 assert.strictEqual(sheet('standard')['On the whole debt'].value, '$50,000 an hour');
 assert.strictEqual(sheet('hardmoney').Interest.value, '50% an hour');
 assert.strictEqual(sheet('hardmoney')['Each repayment adds'].diff, true);
-assert.strictEqual(sheet('nocredit')['Shark, family, mortgages'].value, 'Nobody lends');
+assert.strictEqual(sheet('nocredit').Lenders.value, 'Nobody lends');
 assert.strictEqual(sheet('nocredit').Prices.value, '10% less');
 assert.strictEqual(sheet('hounded')['The collector calls'].value, 'Every 45 seconds');
 assert.strictEqual(sheet('hounded')['His first stake'].value, '$100,000');
@@ -451,11 +483,12 @@ G.sell(sold, 0);
 assert.deepStrictEqual([sold.trust, sold.familyOff, sold.refi, sold.mort, sold.lent, sold.shark], [0, false, 0, {}, [], 0]);
 
 // reputation earned under the old formula is recounted once, when an old save loads
-assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).rep, 26, '337 became 61, and 61 becomes 26');
+assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).rep, 38, '337 became 61, and 61 becomes 26; the 12 spent on seed money comes back');
 assert.strictEqual(G.load(JSON.stringify({ v: 2, rep: 61 }), 1).rep, 26);
 var kept = G.load(JSON.stringify({ v: 3, earned: 5, owned: {}, rep: 337 }), 1);
 assert.strictEqual(kept.rep, 337);
 assert.strictEqual(G.load(G.save(kept), 1).rep, 337, 'and only once');
-assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).perks.seed, 3);
+assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks: { seed: 3 } }), 1).repAll, 38);
+assert.deepStrictEqual([G.load('{"v":4,"rep":3,"repAll":50}', 1).repAll, G.load('{"v":4,"rep":30,"repAll":5}', 1).repAll], [50, 30]);
 
 console.log('game rules ok');
