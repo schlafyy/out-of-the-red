@@ -110,7 +110,7 @@ Out of debt, you can sell everything and start the next venture. You lose cash, 
 | Terms | What changes | Reputation |
 |---|---|---|
 | Standard | Nothing | × 1 |
-| Hard money | Bank interest 50% an hour; each repayment adds 15% | × 1.5 |
+| Hard money | Bank interest 50% an hour while the game is open (the usual 1% while it is closed); each repayment adds 15% | × 1.5 |
 | No credit | No loan shark, family or mortgages; everything costs 10% less | × 1.25 |
 | Hounded | The collector returns every 45 seconds and doubles his stakes | × 1.5 |
 | Hands on | Shifts pay triple; businesses earn 40% less | × 1.5 |
@@ -184,3 +184,6 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
   - Places, ventures 2 to 4 without borrowing, against 32, 36, 44 minutes at home: port 26, 34, 46; mill 39, 43, 44; resort 15, 21, 39; boom 22, 24, 29; capital 28, 31, 36; ghost 38, 41, 53. The resort and the boom town are the quick ones; none pays extra reputation.
   - Perks made every kind of player slower once reputation was reined in (a level cost 2 to 8, a venture paid 4 to 15). Landmarks replaced them, and reputation spent on a landmark keeps adding its 10%.
 - Not measured: a player who makes mistakes (the bot buys what pays back soonest).
+- `node soak.js <minutes> <seed>` plays random players (habits, terms, places, creditors) for up to 150 days each and checks every step for broken numbers, a save that changes when loaded, and time away costing more than it earned. Over 13,000 ventures it found nothing broken, and two balance problems:
+  - Hard money trapped players who are away a lot (50% an hour took everything earned with the game closed). It now charges the usual 1% while the game is closed.
+  - Debt growing by half each venture outran reputation between ventures 40 and 62: 30% of players ended in a venture they could not clear in 30 days. Growth is now 30% a venture after the thirtieth, which moved the wall to ventures 56 to 75 and cut that share to 20%. The wall is still there.

@@ -513,3 +513,10 @@ G.buyMark(fin, 'station');
 assert.strictEqual(G.finished(fin), true);
 assert.strictEqual(fin.log[0].text, 'The town is finished');
 console.log('firsts and ending ok');
+
+// ---- hard money charges the usual rate while the game is closed; debt grows x1.3 a venture after the thirtieth ----
+var hm = G.newState(0); hm.offerAt = 1e15; hm.terms = 'hardmoney'; hm.paid = 1; hm.debt = 1e6; hm.owned = { rockets: 1 };
+var open = G.advance(hm, 30000).interest; near(open, 1e6 * (Math.exp(0.5 * 30 / 3600) - 1));
+hm.debt = 1e6; near(G.advance(hm, 30000 + 3600000).interest, 1e6 * (Math.exp(0.01) - 1));
+var far = G.newState(0); far.run = 29; var d30 = G.nextDebt(far); far.run = 30; near(G.nextDebt(far) / d30, 1.3); far.run = 28; near(d30 / G.nextDebt(far), 1.5);
+console.log('hard money away and late debt ok');

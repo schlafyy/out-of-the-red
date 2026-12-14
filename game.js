@@ -5,7 +5,7 @@
   var PAYMENTS = INSTALMENTS.length, BASE_DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
   // Each of the first four new ventures starts with five times the debt of the last; after that, half again as much.
   // (At five times throughout, the debt outran the twelve businesses at about the seventeenth venture: a day or more of play to clear one.)
-  var DEBT_GROWTH = 5, DEBT_STEEP = 4, DEBT_LATER = 1.5;
+  var DEBT_GROWTH = 5, DEBT_STEEP = 4, DEBT_LATER = 1.5, DEBT_FLAT = 30, DEBT_LAST = 1.3; // x5 a venture for four, x1.5 up to the thirtieth, x1.3 after
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
   // Reputation from selling up: +10% each. Six points for every tenfold the venture earned, counted in multiples of the debt it began with.
@@ -37,7 +37,7 @@
   // The terms a venture is run on, chosen when you sell up. Harder terms pay more reputation.
   var TERMS = [
     { id: 'standard', name: 'Standard terms', text: 'The usual: 1% interest an hour, the shark lends, the collector calls.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1 },
-    { id: 'hardmoney', name: 'Hard money', text: 'Interest is 50% an hour, but each repayment adds 15% to what you earn. Half again the reputation.', interest: 50, repay: 0.15, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.5 },
+    { id: 'hardmoney', name: 'Hard money', text: 'Interest is 50% an hour while the game is open, but each repayment adds 15% to what you earn. Half again the reputation.', interest: 50, repay: 0.15, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.5 },
     { id: 'nocredit', name: 'No credit', text: 'Nobody lends: no shark, no family, no mortgages. Everything costs 10% less. A quarter more reputation.', interest: 1, repay: 0.1, shark: false, cost: 0.9, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.25 },
     { id: 'hounded', name: 'Hounded', text: 'The collector is back every 45 seconds and doubles his stakes. Half again the reputation.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 0.3, stake: 2, tap: 1, income: 1, rep: 1.5 },
     { id: 'handson', name: 'Hands on', text: 'Shifts pay triple, businesses earn 40% less. Half again the reputation.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 1, stake: 1, tap: 3, income: 0.6, rep: 1.5 },
@@ -126,7 +126,7 @@
     var m = Math.round(secs / 60);
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
-  function scaleAt(run) { return Math.pow(DEBT_GROWTH, Math.min(run, DEBT_STEEP)) * Math.pow(DEBT_LATER, Math.max(0, run - DEBT_STEEP)); }
+  function scaleAt(run) { return Math.pow(DEBT_GROWTH, Math.min(run, DEBT_STEEP)) * Math.pow(DEBT_LATER, Math.min(Math.max(0, run - DEBT_STEEP), DEBT_FLAT - DEBT_STEEP)) * Math.pow(DEBT_LAST, Math.max(0, run - DEBT_FLAT)); }
   function scale(s) { return scaleAt(s.run); }
   // `debt` is what the bank is owed; the loan shark and family keep their own books.
   function owes(s) { return s.debt + s.shark + s.family; }
@@ -470,7 +470,9 @@
     var secs = Math.min(gap, cap) + AWAY_LATER * Math.max(0, gap - cap); // seconds of earnings this stretch is worth
     var away = gap >= 60, voided = false;
     var got = income(s) * secs, from = s.at, events = [];
-    var bank = charging(s) ? s.debt * (Math.exp(rate(s) * secs / 3600) - 1) : 0, shark = s.shark * (Math.exp(SHARK_RATE * secs / 3600) - 1);
+    // with the game closed the bank charges no more than the usual rate, whatever the terms: hard money is for when you are watching
+    var hourly = away ? Math.min(rate(s), RATE) : rate(s);
+    var bank = charging(s) ? s.debt * (Math.exp(hourly * secs / 3600) - 1) : 0, shark = s.shark * (Math.exp(SHARK_RATE * secs / 3600) - 1);
     var charged = bank + shark;
     if (away && charged > got) { bank *= got / charged; shark *= got / charged; charged = got; } // time away never costs more than it earned
     gain(s, got);
