@@ -13,7 +13,9 @@ This file is the rules reference. Every number here lives in `game.js`; when a n
 | `app.js` | The screen: draws the state, turns taps into actions, sound, play log, self-update. |
 | `index.html`, `style.css` | The page and the ledger look (see `PRODUCT.md`). |
 | `sw.js`, `manifest.webmanifest` | Offline copy and home-screen app. |
-| `test.js` | `node test.js` must print `game rules ok`. |
+| `test.js` | `node test.js` must run to the end without an error (it prints `game rules ok` and a line for each later group of tests). |
+| `sim.js` | `node sim.js`: a bot plays the rules and reports how long each venture takes. Not loaded by the page. |
+| `soak.js` | `node soak.js <minutes> <seed>`: random players for 150 days each, every step checked. Not loaded by the page. |
 
 No build step and no dependencies. Pushing to `main` publishes through GitHub Pages; an open home-screen app compares its files with the live ones each time it comes back to the front and reloads when they differ.
 
@@ -25,7 +27,8 @@ The save is one JSON object in `localStorage` (`outofthered.save`). `load()` che
 2. **Buy businesses**, which earn every second, also while the game is closed: 8 hours in full, then at a quarter for as long as you are gone.
 3. **Repay the debt** in ten instalments. Each one adds 10% to everything you earn.
 4. **Clear the debt**: everything you earn doubles, and you can lend.
-5. **Sell up**: start a bigger venture with five times the debt, keeping reputation.
+5. **Sell up**: start a bigger venture with a bigger debt, in a place and on terms you choose, keeping reputation.
+6. **Build the town**: reputation buys ten landmarks that last. When all ten stand the town is finished.
 
 Bonus on everything earned: `(1 + 10% × repayments) × (2 if out of debt) × (1 + 10% × reputation)`.
 
@@ -58,7 +61,7 @@ The headline is the total owed to all three. Earnings double only when all three
 
 | Creditor | Lends | Costs | If you leave it |
 |---|---|---|---|
-| The bank | The venture's debt: $1,000,000 × 5 per venture, in instalments of 1K, 2K, 5K, 10K, 20K, 50K, 100K, 200K, 250K, 362K (× 5 per venture) | 1% an hour, starting with the first repayment | It only grows |
+| The bank | The venture's debt: $1,000,000 for the first, in instalments of 1K, 2K, 5K, 10K, 20K, 50K, 100K, 200K, 250K, 362K; both grow with each venture (see Selling up) | 1% an hour, starting with the first repayment | It only grows |
 | The loan shark | 5 minutes of income (at least $500), once every 10 minutes; you owe 130% | 10% an hour from the first second | 10 minutes after the first loan he takes a quarter of what the businesses earn, and half of that comes off the loan |
 | Family | 2 minutes of income (at least $200), one loan at a time | Nothing | Past 30 minutes they lend no more in this venture |
 
@@ -98,6 +101,8 @@ When a loan is not paid back, you send your own collector, who brings back a qua
 ## Selling up
 
 Out of debt, you can sell everything and start the next venture. You lose cash, businesses, managers, training and loans out; you keep reputation and landmarks.
+
+**The next debt** is five times the last for the first four new ventures, then half again as much up to the thirtieth, then 30% more, and the same from the fortieth on (`scaleAt` in `game.js`). A place can change it (the ghost town halves it).
 
 **Reputation gained** = `6 × log10(1 + earned in this venture ÷ the debt it began with) × terms`, rounded down: six points for every tenfold earned. Each point adds 10% to everything earned, for good, whether or not it is later spent on a landmark (`repAll` in the save is all reputation ever earned, `rep` what is left to spend).
 
@@ -150,7 +155,7 @@ The top of the Businesses tab is an isometric ink drawing of what you own, made 
 - It reacts to the game: a new building rises and the town slides to it; the collector's car is parked by a business while his wager on it runs (at the town gate for other wagers); the shark's man, in red, stands by your best earner while he takes his cut; a mortgaged business has a red board.
 - The back row has ten plots, one for each landmark: a dashed outline until it is built.
 - A mortgage that ran out leaves boarded-up lots where the business stood, until you own as many as before (`shut` in the save). People you lent to have a house past the right edge of town, with a red cross on the door if they have not paid. Each venture sold leaves a monument on the front edge, shaped by the terms it was run on (`past` in the save, the last twelve).
-- Two fingers make the town bigger or smaller (0.55 to 2 times); the size is remembered.
+- Two fingers make the town bigger or smaller (0.5 to 2 times); the size is remembered.
 - It moves a little: a delivery van once you own ten of anything, factory smoke, ships bobbing, lamps in windows in dark mode. None of it with reduced motion.
 
 ## Play log
@@ -178,12 +183,14 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
   - Wagers are close to free and close to worthless. Holding Work (5 shifts a second) won all 39 over four ventures; at exactly 3 a second, 35 of 38. Taking every wager did not clear the debt sooner (27, 33, 32, 49 minutes against 29, 32, 36, 44 declining them): each win takes 1% off the debt, and a wager to own more of one business spends cash where it earns least. Not changed.
   - Hounded pays its extra reputation to a player who declines every wager. Not changed.
   - Its last section plays as a person would for ninety days (sessions through the day with the game closed in between, every wager, every creditor, lending, the first place on offer, each landmark as soon as it can be afforded).
-  - The debt grew five times every venture until the bot showed it outrunning the twelve businesses at about venture 17 (a day or more of play to clear one). Now five times for the first four new ventures, then half again as much.
-  - A player who stays a day in the black before each sale builds all ten landmarks in six to seven and a half weeks (regular: day 42, casual: day 52), about forty ventures, each still 5 to 15 minutes of play. That is the long game as it stands.
-  - A player who sells the moment the debt is cleared earns about 6 reputation a venture, has 6 landmarks after 120 days, and by venture 50 needs hours of play to clear one. Staying in the black is what the long game asks for.
+  - The debt grew five times every venture until the bot showed it outrunning the twelve businesses at about venture 17 (a day or more of play to clear one). It was then five times for the first four new ventures and half again as much after; the soak test below led to the present rule.
+  - Before the soak test's changes, a player who stayed a day in the black before each sale built all ten landmarks in six to seven and a half weeks (regular: day 42, casual: day 52), and one who sold the moment the debt was cleared had 6 landmarks after 120 days and needed hours of play per venture by venture 50. The figures as they stand are under the soak test below.
   - Places, ventures 2 to 4 without borrowing, against 32, 36, 44 minutes at home: port 26, 34, 46; mill 39, 43, 44; resort 15, 21, 39; boom 22, 24, 29; capital 28, 31, 36; ghost 38, 41, 53. The resort and the boom town are the quick ones; none pays extra reputation.
   - Perks made every kind of player slower once reputation was reined in (a level cost 2 to 8, a venture paid 4 to 15). Landmarks replaced them, and reputation spent on a landmark keeps adding its 10%.
 - Not measured: a player who makes mistakes (the bot buys what pays back soonest).
 - `node soak.js <minutes> <seed>` plays random players (habits, terms, places, creditors) for up to 150 days each and checks every step for broken numbers, a save that changes when loaded, and time away costing more than it earned. Over 13,000 ventures it found nothing broken, and two balance problems:
   - Hard money trapped players who are away a lot (50% an hour took everything earned with the game closed). It now charges the usual 1% while the game is closed.
   - Debt growing by half each venture outran reputation between ventures 40 and 62: 30% of players ended in a venture they could not clear in 30 days. Growth is now 30% a venture after the thirtieth, which moved the wall to ventures 56 to 75 and cut that share to 20%. From the fortieth venture on the debt now stays the same size: over 19,000 ventures nobody got stuck, late ventures take a median of 13 to 22 minutes of play, and 80% of players who build landmarks finished the town within 150 days (the rest play half an hour a week or less).
+  - After the cap, 600 ventures each for five kinds of player: a regular player who stays a day in the black and rotates through the terms finishes the town on day 25, one who sells at once on standard terms on day 79. Ventures become trivial only long after the town is done: two minutes of play around day 110 to 190 and under a minute around day 200 to 375 for players who stay in the black; still 4 to 8 minutes at venture 600 for players who sell at once. Reputation then piles up with nothing to spend it on (44,337 against the town's 1,505). Not changed: what is missing is something to aim for after the ending.
+  - Standard terms paid about half the reputation of the other four for about the same time in the soak test. The comparison is rough (the players differ, and only the other four collect the firsts bonus), and standard is meant as the baseline. Not changed.
+- Softer time away and the firsts bonus (14 December 2026) moved a regular player who stays a day from day 42 to day 39 for the whole town, and a casual one from day 52 to day 47, before the soak test's changes.
