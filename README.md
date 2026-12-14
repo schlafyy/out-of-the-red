@@ -89,9 +89,9 @@ Every 45 seconds someone asks for three minutes of your income. Up to three loan
 
 | Borrower | Promises | In | Does not pay |
 |---|---|---|---|
-| Baker, schoolteacher, dentist | 120% | 3 minutes | 5% |
-| Café owner, cab driver, builder | 160% | 4 minutes | 25% |
-| Gambler, club promoter, man with a sure thing | 250% | 5 minutes | 50% |
+| Baker, schoolteacher, dentist | 150% | 3 minutes | 5% |
+| Café owner, cab driver, builder | 200% | 4 minutes | 25% |
+| Gambler, club promoter, man with a sure thing | 350% | 5 minutes | 50% |
 
 When a loan is not paid back, you send your own collector, who brings back a quarter to three quarters of what you lent. Only the profit on a loan counts as earned.
 
@@ -99,15 +99,15 @@ When a loan is not paid back, you send your own collector, who brings back a qua
 
 Out of debt, you can sell everything and start the next venture. You lose cash, businesses, managers, training and loans out; you keep reputation and perks.
 
-**Reputation gained** = `2 × cube root(earned in this venture ÷ the debt it began with) × terms`, rounded down. Each point adds 10% to everything earned, for good.
+**Reputation gained** = `6 × log10(1 + earned in this venture ÷ the debt it began with) × terms`, rounded down: six points for every tenfold earned. Each point adds 10% to everything earned, for good.
 
 **Terms** for the next venture, chosen when selling:
 
 | Terms | What changes | Reputation |
 |---|---|---|
 | Standard | Nothing | × 1 |
-| Hard money | Bank interest 5% an hour; each repayment adds 20% | × 1.5 |
-| No credit | No loan shark; everything costs 15% less | × 1.25 |
+| Hard money | Bank interest 50% an hour; each repayment adds 15% | × 1.5 |
+| No credit | No loan shark, family or mortgages; everything costs 10% less | × 1.25 |
 | Hounded | The collector returns every 45 seconds and doubles his stakes | × 1.5 |
 | Hands on | Shifts pay triple; businesses earn 40% less | × 1.5 |
 
@@ -145,12 +145,13 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
 ## Balance notes
 
 - First venture, steady play: about 37 minutes to clear (play log, December 2026).
-- Reputation was `sqrt(earned ÷ 250,000)` until a night in the black gave 369 points. Saves from before that are recounted once on load (`v: 2` marks a recounted save).
-- `node sim.js` plays the rules with a bot (game open the whole time, wagers declined) and prints how long each venture takes. Results of December 2026:
-  - Selling the moment the debt is cleared: 29, 35, 41, 51 minutes for ventures 1 to 4, 3 reputation each.
-  - Borrowing helps a little: the shark, family and mortgages each save 2 to 10 minutes a venture; all together 24, 26, 29, 37 minutes.
-  - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work.
-  - Hard money and No credit are both quicker than standard terms and pay more reputation. Hands on is slower for a player who does not work.
-  - Staying in the black is what pays: two hours there gives 92 reputation in venture 1, after which venture 2 clears in 4 minutes and gives 596. Reputation still runs away for anyone who lingers.
-  - Lending earns less than putting the same cash into businesses during the first hour in the black.
+- Reputation was `sqrt(earned ÷ 250,000)` (a night in the black gave 369 points), then twice the cube root (two hours in the black gave 92, and the next venture cleared in 4 minutes). Saves are recounted once on load for each change; `v: 3` marks a save on the present rule (337 became 61, then 26).
+- `node sim.js` plays the rules with a bot (game open the whole time, wagers declined) and prints how long each venture takes. Results of 14 December 2026, after the changes it led to:
+  - Selling the moment the debt is cleared: 29, 32, 36, 44 minutes for ventures 1 to 4, 4 reputation each. With every kind of borrowing: 24, 24, 26, 29.
+  - Staying two hours in the black gives 29 reputation in venture 1 and about 36 in each later one; later ventures still take 8 minutes or more to clear.
+  - Hard money was 5% an hour and 20% a repayment, quicker than standard terms as well as better paid. At 50% and 15% it takes the same time as standard for a quick player and is worse for a slow one.
+  - No credit was only the shark refusing, with 15% off. It now shuts out family and mortgages too, with 10% off: 30 minutes against 24 for a player who borrows.
+  - Lending paid 120%, 160% and 250% and earned less than buying businesses. At 150%, 200% and 350%, an hour of lending to everyone earns about three quarters more than not lending.
+  - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work. Not changed.
+  - Hounded pays its extra reputation to a bot that declines every wager. Not changed, because wagers are not simulated.
 - Not measured: wagers (never lost in the logs so far), time away, perks.

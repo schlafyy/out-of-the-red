@@ -6,9 +6,9 @@
   var DEBT_GROWTH = 5; // each new venture starts with five times the debt of the last
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
-  // Reputation from selling up: +10% each. Twice the cube root of what the venture earned, counted in multiples of the debt it began with.
-  // (It was sqrt(earned / 250,000): one night in the black gave 369 points, x38 on everything, against a debt only x5 bigger.)
-  var REP_BONUS = 0.1, REP_K = 2;
+  // Reputation from selling up: +10% each. Six points for every tenfold the venture earned, counted in multiples of the debt it began with.
+  // (It was sqrt(earned / 250,000), then twice the cube root: two hours in the black still gave 92 points, and the next venture cleared in 4 minutes.)
+  var REP_BONUS = 0.1, REP_K = 6;
   var OFFER_WAIT = 150; // seconds between the collector's wagers
   var GROWTH = 1.15; // each copy of a business costs 15% more than the last
   var MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400]; // owning this many doubles that business
@@ -33,8 +33,8 @@
   // The terms a venture is run on, chosen when you sell up. Harder terms pay more reputation.
   var TERMS = [
     { id: 'standard', name: 'Standard terms', text: 'The usual: 1% interest an hour, the shark lends, the collector calls.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1 },
-    { id: 'hardmoney', name: 'Hard money', text: 'Interest is 5% an hour, but each repayment adds 20% to what you earn. Half again the reputation.', interest: 5, repay: 0.2, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.5 },
-    { id: 'nocredit', name: 'No credit', text: 'The shark will not lend. Everything costs 15% less. A quarter more reputation.', interest: 1, repay: 0.1, shark: false, cost: 0.85, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.25 },
+    { id: 'hardmoney', name: 'Hard money', text: 'Interest is 50% an hour, but each repayment adds 15% to what you earn. Half again the reputation.', interest: 50, repay: 0.15, shark: true, cost: 1, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.5 },
+    { id: 'nocredit', name: 'No credit', text: 'Nobody lends: no shark, no family, no mortgages. Everything costs 10% less. A quarter more reputation.', interest: 1, repay: 0.1, shark: false, cost: 0.9, wait: 1, stake: 1, tap: 1, income: 1, rep: 1.25 },
     { id: 'hounded', name: 'Hounded', text: 'The collector is back every 45 seconds and doubles his stakes. Half again the reputation.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 0.3, stake: 2, tap: 1, income: 1, rep: 1.5 },
     { id: 'handson', name: 'Hands on', text: 'Shifts pay triple, businesses earn 40% less. Half again the reputation.', interest: 1, repay: 0.1, shark: true, cost: 1, wait: 1, stake: 1, tap: 3, income: 0.6, rep: 1.5 },
   ];
@@ -74,7 +74,7 @@
   function afford(s, b, cash) { return maxBuy(b, owned(s, b.id), cash === undefined ? s.cash : cash, priceMult(s, b)); }
   function newStats() { return { taps: 0, tapEarned: 0, secs: 0, interest: 0, loans: 0, won: 0, lost: 0 }; }
   function newState(now) {
-    return { v: 2, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
+    return { v: 3, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0,
       terms: 'standard', perks: {}, mgr: {},
       shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0, shut: {}, past: [],
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
@@ -216,7 +216,7 @@
   var FAMILY_SECS = 1800, TRUST_MAX = 4;
   function familyAmount(s) { return Math.floor(Math.max(200 * scale(s), 120 * income(s)) * (1 + 0.5 * s.trust)); }
   function askFamily(s, now) {
-    if (clear(s) || s.familyOff || s.family) return false;
+    if (clear(s) || !T(s).shark || s.familyOff || s.family) return false;
     var amount = familyAmount(s);
     s.cash += amount; s.family = amount; s.familyDue = now + FAMILY_SECS * 1000;
     entry(s, 'Family lent you money', '+' + money(amount), true);
@@ -234,7 +234,7 @@
 
   // ---- mortgages: ten minutes of a business's income now; it earns half until redeemed at 120%, within fifteen minutes ----
   var MORT_SECS = 900, MORT_BACK = 1.2;
-  function mortgageCash(s, b) { return s.mort[b.id] ? 0 : Math.floor(businessIncome(s, b) * 600); }
+  function mortgageCash(s, b) { return s.mort[b.id] || !T(s).shark ? 0 : Math.floor(businessIncome(s, b) * 600); }
   function mortgage(s, id, now) {
     var b = find(id), amount = b ? mortgageCash(s, b) : 0;
     if (amount < 1) return false;
@@ -255,9 +255,9 @@
   // ---- lending, once you are out of debt: three minutes of income to someone who asks, up to three loans out ----
   // The riskier the borrower, the more they promise. A loan that is not repaid waits for you to send your own collector, who brings back a quarter to three quarters of it.
   var BORROWERS = [
-    { id: 'safe', back: 1.2, secs: 180, fail: 0.05, who: ['A baker', 'A schoolteacher', 'A dentist'] },
-    { id: 'fair', back: 1.6, secs: 240, fail: 0.25, who: ['A café owner', 'A cab driver', 'A builder'] },
-    { id: 'wild', back: 2.5, secs: 300, fail: 0.5, who: ['A gambler', 'A club promoter', 'A man with a sure thing'] },
+    { id: 'safe', back: 1.5, secs: 180, fail: 0.05, who: ['A baker', 'A schoolteacher', 'A dentist'] },
+    { id: 'fair', back: 2, secs: 240, fail: 0.25, who: ['A café owner', 'A cab driver', 'A builder'] },
+    { id: 'wild', back: 3.5, secs: 300, fail: 0.5, who: ['A gambler', 'A club promoter', 'A man with a sure thing'] },
   ];
   var LEND_SLOTS = 3, ASK_WAIT = 45;
   function borrower(id) { return BORROWERS.filter(function (k) { return k.id === id; })[0]; }
@@ -379,12 +379,12 @@
   }
 
   // ---- selling up: a bigger venture, with reputation that lasts ----
-  function repRaw(s) { return REP_K * Math.cbrt(s.runEarned / (BASE_DEBT * scale(s))) * T(s).rep + 1e-9; }
+  function repRaw(s) { return REP_K * Math.log10(1 + s.runEarned / (BASE_DEBT * scale(s))) * T(s).rep + 1e-9; }
   function repGain(s) { return clear(s) ? Math.floor(repRaw(s)) : 0; }
   function nextDebt(s) { return BASE_DEBT * scale(s) * DEBT_GROWTH; }
   function nextCash(s) { return seedCash(s) * DEBT_GROWTH; }
   // What this venture must have earned for the next point of reputation.
-  function nextRepAt(s) { return BASE_DEBT * scale(s) * Math.pow((Math.floor(repRaw(s)) + 1) / (REP_K * T(s).rep), 3); }
+  function nextRepAt(s) { return BASE_DEBT * scale(s) * (Math.pow(10, (Math.floor(repRaw(s)) + 1) / (REP_K * T(s).rep)) - 1); }
   // The terms written out line by line for the venture that would follow this one. `diff` marks a line that departs from standard terms.
   function termSheet(s, t) {
     var debt = nextDebt(s), secs = OFFER_WAIT * t.wait, o = TERMS[0];
@@ -394,7 +394,7 @@
       ['Interest', pct(RATE * t.interest) + ' an hour', t.interest !== o.interest],
       ['On the whole debt', money(debt * RATE * t.interest) + ' an hour', t.interest !== o.interest],
       ['Each repayment adds', pct(t.repay) + ' to earnings', t.repay !== o.repay],
-      ['The loan shark', t.shark ? 'Lends, ' + pct(loanFee(s)) + ' on top' : 'Will not lend', t.shark !== o.shark],
+      ['Shark, family, mortgages', t.shark ? 'Shark adds ' + pct(loanFee(s)) : 'Nobody lends', t.shark !== o.shark],
       ['Prices', vs(t.cost), t.cost !== o.cost],
       ['The collector calls', 'Every ' + (secs < 60 ? secs + ' seconds' : secs / 60 + ' minutes'), t.wait !== o.wait],
       ['His first stake', money(0.01 * debt * t.stake * (1 + 0.5 * perk(s, 'nerve'))), t.stake !== o.stake],
@@ -480,8 +480,9 @@
     PERKS.forEach(function (p) { var l = Math.floor(num(d.perks && d.perks[p.id], p.max)); if (l) s.perks[p.id] = l; });
     BUSINESSES.forEach(function (b) { var k = d.mgr && d.mgr[b.id]; if (k === 'f' || k === 'b') s.mgr[b.id] = k; });
     s.rep = Math.floor(num(d.rep, 1e9));
-    // saves from before reputation was reined in: what they hold is recounted the new way (337 becomes 61)
-    if (d.v !== 2) s.rep = Math.floor(REP_K * Math.cbrt(s.rep * s.rep / 4) + 1e-9);
+    // saves from before reputation was reined in, twice: what they hold is recounted the new way (337 became 61, 61 becomes 26)
+    if (d.v !== 2 && d.v !== 3) s.rep = Math.floor(2 * Math.cbrt(s.rep * s.rep / 4) + 1e-9);
+    if (d.v !== 3) s.rep = Math.floor(REP_K * Math.log10(1 + Math.pow(s.rep / 2, 3)) + 1e-9);
     BUSINESSES.forEach(function (b) { var n = Math.floor(num(d.owned && d.owned[b.id], 5000)); if (n) s.owned[b.id] = n; });
     // saves from before interest had no debt: it was the instalments still to pay
     s.debt = d.debt === undefined ? INSTALMENTS.slice(s.paid).reduce(function (a, b) { return a + b; }, 0) : num(d.debt, 1e300);

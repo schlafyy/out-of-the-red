@@ -458,7 +458,7 @@
       $('payshark').disabled = s.cash < 1;
       put($('payshark'), s.cash >= 1 && s.cash < s.shark ? 'Pay what you have' : 'Pay ' + owed);
 
-      show($('family'), !clear);
+      show($('family'), !clear && (G.venture(s).shark || s.family > 0));
       var fam = G.money(Math.ceil(s.family));
       put($('family-text'), s.family ? (s.familyOff ? '“You owe us ' + fam + '. Do not ask again.”' : '“You owe us ' + fam + '. You said within half an hour: ' + clock((s.familyDue - now) / 1000) + ' left.”')
         : s.familyOff ? '“Not after last time.”' : '“We can lend you ' + G.money(G.familyAmount(s)) + '. No interest. Just pay it back within half an hour.”');

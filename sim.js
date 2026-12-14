@@ -79,6 +79,8 @@ function pad(x, n) { x = String(x); return x + Array(Math.max(1, n - x.length + 
 function row(name, r) {
   console.log(pad(name, 26) + r.map(function (v) { return pad(hm(v.clear) + ' +' + v.rep + (v.seized ? ' (' + v.seized + ' seized)' : ''), 16); }).join('') + ' rep ' + r.rep);
 }
+module.exports = play;
+if (require.main !== module) return;
 var base = { ventures: 4, tapMins: 10 };
 function run(name, extra) { var o = {}; Object.keys(base).forEach(function (k) { o[k] = base[k]; }); Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; }); var r = play(o); row(name, r); return r; }
 
