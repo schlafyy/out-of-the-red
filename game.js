@@ -5,7 +5,7 @@
   var PAYMENTS = INSTALMENTS.length, BASE_DEBT = INSTALMENTS.reduce(function (a, b) { return a + b; }, 0);
   // Each of the first four new ventures starts with five times the debt of the last; after that, half again as much.
   // (At five times throughout, the debt outran the twelve businesses at about the seventeenth venture: a day or more of play to clear one.)
-  var DEBT_GROWTH = 5, DEBT_STEEP = 4, DEBT_LATER = 1.5, DEBT_FLAT = 30, DEBT_LAST = 1.3; // x5 a venture for four, x1.5 up to the thirtieth, x1.3 after
+  var DEBT_GROWTH = 5, DEBT_STEEP = 4, DEBT_LATER = 1.5, DEBT_FLAT = 30, DEBT_LAST = 1.3, DEBT_TOP = 39; // x5 a venture for four, x1.5 up to the thirtieth, x1.3 after; from the fortieth venture on it stays the same
   var RATE = 0.01; // interest: 1% of the debt an hour, starting with the first repayment
   var SHARK_FEE = 0.3, SHARK_WAIT = 600; // a loan puts 130% of itself on the debt; one loan every ten minutes
   // Reputation from selling up: +10% each. Six points for every tenfold the venture earned, counted in multiples of the debt it began with.
@@ -126,7 +126,7 @@
     var m = Math.round(secs / 60);
     return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
   }
-  function scaleAt(run) { return Math.pow(DEBT_GROWTH, Math.min(run, DEBT_STEEP)) * Math.pow(DEBT_LATER, Math.min(Math.max(0, run - DEBT_STEEP), DEBT_FLAT - DEBT_STEEP)) * Math.pow(DEBT_LAST, Math.max(0, run - DEBT_FLAT)); }
+  function scaleAt(run) { run = Math.min(run, DEBT_TOP); return Math.pow(DEBT_GROWTH, Math.min(run, DEBT_STEEP)) * Math.pow(DEBT_LATER, Math.min(Math.max(0, run - DEBT_STEEP), DEBT_FLAT - DEBT_STEEP)) * Math.pow(DEBT_LAST, Math.max(0, run - DEBT_FLAT)); }
   function scale(s) { return scaleAt(s.run); }
   // `debt` is what the bank is owed; the loan shark and family keep their own books.
   function owes(s) { return s.debt + s.shark + s.family; }
@@ -524,7 +524,7 @@
     s.runEarned = num(d.runEarned === undefined ? d.earned : d.runEarned, 1e300);
     s.tap = Math.floor(num(d.tap, 400));
     s.paid = Math.floor(num(d.paid, PAYMENTS));
-    s.run = Math.floor(num(d.run, 100));
+    s.run = Math.floor(num(d.run, 1e6));
     if (TERMS.some(function (t) { return t.id === d.terms; })) s.terms = d.terms;
     if (PLACES.some(function (p) { return p.id === d.place; })) s.place = d.place;
     LANDMARKS.forEach(function (m) { if (d.marks && d.marks[m.id] === true) s.marks[m.id] = true; });
