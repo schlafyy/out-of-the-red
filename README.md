@@ -146,12 +146,13 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
 
 - First venture, steady play: about 37 minutes to clear (play log, December 2026).
 - Reputation was `sqrt(earned ÷ 250,000)` (a night in the black gave 369 points), then twice the cube root (two hours in the black gave 92, and the next venture cleared in 4 minutes). Saves are recounted once on load for each change; `v: 3` marks a save on the present rule (337 became 61, then 26).
-- `node sim.js` plays the rules with a bot (game open the whole time, wagers declined) and prints how long each venture takes. Results of 14 December 2026, after the changes it led to:
+- `node sim.js` plays the rules with a bot (game open the whole time; wagers declined except in its wager rows) and prints how long each venture takes. Results of 14 December 2026, after the changes it led to:
   - Selling the moment the debt is cleared: 29, 32, 36, 44 minutes for ventures 1 to 4, 4 reputation each. With every kind of borrowing: 24, 24, 26, 29.
   - Staying two hours in the black gives 29 reputation in venture 1 and about 36 in each later one; later ventures still take 8 minutes or more to clear.
   - Hard money was 5% an hour and 20% a repayment, quicker than standard terms as well as better paid. At 50% and 15% it takes the same time as standard for a quick player and is worse for a slow one.
   - No credit was only the shark refusing, with 15% off. It now shuts out family and mortgages too, with 10% off: 30 minutes against 24 for a player who borrows.
   - Lending paid 120%, 160% and 250% and earned less than buying businesses. At 150%, 200% and 350%, an hour of lending to everyone earns about three quarters more than not lending.
   - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work. Not changed.
-  - Hounded pays its extra reputation to a bot that declines every wager. Not changed, because wagers are not simulated.
-- Not measured: wagers (never lost in the logs so far), time away, perks.
+  - Wagers are close to free and close to worthless. Holding Work (5 shifts a second) won all 39 over four ventures; at exactly 3 a second, 35 of 38. Taking every wager did not clear the debt sooner (27, 33, 32, 49 minutes against 29, 32, 36, 44 declining them): each win takes 1% off the debt, and a wager to own more of one business spends cash where it earns least. Not changed.
+  - Hounded pays its extra reputation to a player who declines every wager. Not changed.
+- Not measured: time away, perks.
