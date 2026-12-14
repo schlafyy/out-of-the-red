@@ -6,6 +6,7 @@ function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = M
 var TAPS = 3, CAP = 72 * 3600, CAP_DAYS = 30 * 86400; // shifts a second while the bot is working; a venture not cleared in three days is given up
 
 // o: { ventures, tapMins (of play, at the start of each venture), day ([[minutes played, minutes away], ...], repeated), marks (true: build the cheapest landmark whenever it can be afforded), place (id to take when it is on offer, else the first on offer; 'home' stays home), force (id: every later venture is run there, on offer or not),
+//       check (function (state, now, what advance returned, 'sold' after a sale): called every step, for soak.js),
 //       wager (shifts a second while a wager runs: 5 is holding Work, 0 declines them all), shark: 'repay' | 'buyout', family, mortgage, lend: 'all' | 'safe' | 'fair' | 'wild', stay (minutes in the black before selling), terms: [id for venture 2, 3, ...], seed }
 function play(o) {
   var now = 0, s = G.newState(0), rnd = rng(o.seed || 1), out = [], began = 0, played = 0, clearAt = -1, clearPlayed = 0, slot = 0, left = o.day ? o.day[0][0] * 60 : Infinity, seized = 0, lentOut = 0, lentBad = 0;
@@ -68,6 +69,7 @@ function play(o) {
       }
     }
     if (!saving) spend(working);
+    if (o.check) o.check(s, now, res);
     if (G.clear(s) && clearAt < 0) { clearAt = now; clearPlayed = played; }
     var done = G.clear(s) && now - clearAt >= (o.stay || 0) * 60000 && G.repGain(s) >= 1, gaveUp = now - began > (o.day ? CAP_DAYS : CAP) * 1000;
     if (done || gaveUp) {
@@ -80,6 +82,7 @@ function play(o) {
       if (o.force) { s.place = o.force; s.debt = 0; for (var k2 = 0; k2 < G.PAYMENTS; k2++) s.debt += G.instalment(s, k2); s.cash = G.seedCash(s); }
       if (o.marks) G.LANDMARKS.forEach(function (m) { G.buyMark(s, m.id); }); // cheapest first: they are listed by price
       if (!out.done && Object.keys(s.marks).length === G.LANDMARKS.length) out.done = now / 1000;
+      if (o.check) o.check(s, now, null, 'sold');
       began = now; played = 0; clearAt = -1; seized = 0; lentOut = 0; lentBad = 0; s.stats.interest = 0; s.stats.loans = 0; s.stats.won = 0; s.stats.lost = 0;
     }
   }
