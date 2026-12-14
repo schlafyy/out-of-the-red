@@ -155,4 +155,7 @@ Ledger → Copy play log. One `s` line per minute played and one `e` line per de
   - Shifts hardly matter: 27 minutes working all the time against 37 with 30 seconds of work. Not changed.
   - Wagers are close to free and close to worthless. Holding Work (5 shifts a second) won all 39 over four ventures; at exactly 3 a second, 35 of 38. Taking every wager did not clear the debt sooner (27, 33, 32, 49 minutes against 29, 32, 36, 44 declining them): each win takes 1% off the debt, and a wager to own more of one business spends cash where it earns least. Not changed.
   - Hounded pays its extra reputation to a player who declines every wager. Not changed.
-- Not measured: time away, perks.
+  - Its last section plays as a person would (sessions through the day with the game closed in between, every wager, every creditor, lending, perks). Six ventures take a casual player (3 x 10 minutes a day) about two and a half days, a regular one (70 minutes a day) a day and a third, a keen one (over three hours a day) nine hours. A venture costs 10 to 25 minutes of play whoever plays it.
+  - Perks are a bad buy at present: spending half the reputation on them made every kind of player slower (casual: 3 days 10 hours against 2 days 10 hours), because a venture now pays 4 to 15 reputation and a perk level costs 2 to 8. Not changed.
+  - Staying a day in the black before selling pays 32 to 50 reputation a venture and does not run away: after a week the ventures still take 5 to 15 minutes of play.
+- Not measured: a player who makes mistakes (the bot buys what pays back soonest).
