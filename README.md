@@ -22,7 +22,7 @@ The save is one JSON object in `localStorage` (`outofthered.save`). `load()` che
 ## The loop
 
 1. **Work a shift** (tap, or hold for five shifts a second). A shift pays `2^training`, times your bonuses, plus 2% of a second's income.
-2. **Buy businesses**, which earn every second, also while the game is closed (up to 8 hours).
+2. **Buy businesses**, which earn every second, also while the game is closed: 8 hours in full, then at a quarter for as long as you are gone.
 3. **Repay the debt** in ten instalments. Each one adds 10% to everything you earn.
 4. **Clear the debt**: everything you earn doubles, and you can lend.
 5. **Sell up**: start a bigger venture with five times the debt, keeping reputation.
@@ -101,6 +101,10 @@ Out of debt, you can sell everything and start the next venture. You lose cash, 
 
 **Reputation gained** = `6 × log10(1 + earned in this venture ÷ the debt it began with) × terms`, rounded down: six points for every tenfold earned. Each point adds 10% to everything earned, for good, whether or not it is later spent on a landmark (`repAll` in the save is all reputation ever earned, `rep` what is left to spend).
 
+**Firsts.** The first venture sold in each place other than home, and the first on each set of terms other than standard, pays 10 more reputation, once: 100 in all.
+
+**The end.** When all ten landmarks stand the town is finished: the game says so once, takes nothing away, and the ventures go on.
+
 **Terms** for the next venture, chosen when selling:
 
 | Terms | What changes | Reputation |
@@ -127,7 +131,7 @@ Out of debt, you can sell everything and start the next venture. You lose cash, 
 | Landmark | Cost | Effect |
 |---|---|---|
 | Railway station | 10 | Each venture starts with cash: 1% of its debt |
-| Lighthouse | 25 | 8 more hours counted while away |
+| Lighthouse | 25 | 8 more hours at the full rate while away |
 | Credit union | 40 | The shark adds 10% on a loan, not 30% |
 | Town hall | 60 | The bank charges half the interest |
 | Racecourse | 80 | The collector's stakes double |

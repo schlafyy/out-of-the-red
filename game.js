@@ -15,7 +15,9 @@
   var GROWTH = 1.15; // each copy of a business costs 15% more than the last
   var MILESTONES = [10, 25, 50, 100, 150, 200, 300, 400]; // owning this many doubles that business
   var TAP_COST = 60, TAP_GROWTH = 4;
-  var AWAY_CAP = 8 * 3600; // seconds of earnings (and interest) counted while the game is closed
+  var AWAY_CAP = 8 * 3600; // seconds counted in full while the game is closed
+  var AWAY_LATER = 0.25; // past that the businesses keep earning (and interest keeps running) at a quarter, with no limit
+  var FIRST_REP = 10; // reputation paid once for the first venture sold in each place, and once on each set of terms
   var BUSINESSES = [
     { id: 'papers', name: 'Paper round', plural: 'paper rounds', cost: 15, income: 0.2 },
     { id: 'carwash', name: 'Car wash', plural: 'car washes', cost: 120, income: 1 },
@@ -68,7 +70,7 @@
   // Reputation spent still adds its 10%: `repAll` is all you ever earned, `rep` is what is left to spend.
   var LANDMARKS = [
     { id: 'station', name: 'Railway station', cost: 10, text: 'Every venture starts with cash in hand: 1% of its debt.' },
-    { id: 'lighthouse', name: 'Lighthouse', cost: 25, text: 'Eight more hours counted while you are away.' },
+    { id: 'lighthouse', name: 'Lighthouse', cost: 25, text: 'Eight more hours at the full rate while you are away.' },
     { id: 'creditunion', name: 'Credit union', cost: 40, text: 'The loan shark adds 10% on top of a loan, not 30%.' },
     { id: 'townhall', name: 'Town hall', cost: 60, text: 'The bank charges half the interest.' },
     { id: 'racecourse', name: 'Racecourse', cost: 80, text: 'The collector\u2019s stakes are twice as big.' },
@@ -79,12 +81,14 @@
     { id: 'observatory', name: 'Observatory', cost: 450, text: 'Selling up pays half again the reputation.' },
   ];
   function has(s, id) { return s.marks[id] === true; }
+  function finished(s) { return LANDMARKS.every(function (m) { return has(s, m.id); }); }
   function buyMark(s, id) {
     var m = LANDMARKS.filter(function (x) { return x.id === id; })[0];
     if (!m || has(s, id) || m.cost > s.rep) return false;
     s.rep -= m.cost;
     s.marks[id] = true;
     entry(s, 'Built: the ' + m.name.toLowerCase(), '\u2212' + m.cost + ' reputation');
+    if (finished(s)) entry(s, 'The town is finished');
     return true;
   }
   function unit(s) { return scale(s) * Pl(s).owe; } // how many times the first debt this venture began with
@@ -109,7 +113,7 @@
   function newState(now) {
     return { v: 4, cash: 0, earned: 0, runEarned: 0, owned: {}, tap: 0, paid: 0, debt: BASE_DEBT, run: 0, rep: 0, repAll: 0,
       terms: 'standard', place: 'home', marks: {}, mgr: {},
-      shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0, shut: {}, past: [],
+      shark: 0, sharkDue: 0, family: 0, familyDue: 0, familyOff: false, trust: 0, refi: 0, mort: {}, lent: [], ask: null, askAt: 0, shut: {}, past: [], firsts: {},
       sharkAt: 0, offer: null, wager: null, offerAt: 0, log: [], stats: newStats(), at: now === undefined ? Date.now() : now };
   }
   function owned(s, id) { return s.owned[id] || 0; }
@@ -418,6 +422,8 @@
   function repMult(s) { return REP_K * T(s).rep * Pl(s).rep * (has(s, 'observatory') ? 1.5 : 1); }
   function repRaw(s) { return repMult(s) * Math.log10(1 + s.runEarned / (BASE_DEBT * unit(s))) + 1e-9; }
   function repGain(s) { return clear(s) ? Math.floor(repRaw(s)) : 0; }
+  // Selling a venture run somewhere new, or on terms not tried before, pays extra once. Home and standard terms do not count.
+  function firstRep(s) { return (s.place !== 'home' && !s.firsts[s.place] ? FIRST_REP : 0) + (s.terms !== 'standard' && !s.firsts[s.terms] ? FIRST_REP : 0); }
   // `at` is the place the next venture would be run in.
   function nextDebt(s, at) { return BASE_DEBT * scaleAt(s.run + 1) * place(at).owe; }
   function nextCash(s, at) { return has(s, 'station') ? 0.01 * nextDebt(s, at) : 0; }
@@ -445,6 +451,7 @@
   function sell(s, now, terms, at) {
     var got = repGain(s), offered = placesOffered(s), next = TERMS.filter(function (t) { return t.id === terms; })[0] || TERMS[0];
     if (got < 1) return false;
+    got += firstRep(s); s.firsts[s.place] = true; s.firsts[s.terms] = true;
     s.rep += got; s.repAll += got;
     s.run++;
     s.place = offered.indexOf(at) >= 0 ? at : 'home';
@@ -459,8 +466,9 @@
 
   // Moves the clock to `now`: pays what the businesses earned, charges interest, settles wagers. Also covers time with the game closed.
   function advance(s, now, rnd) {
-    var secs = Math.min(Math.max(0, (now - s.at) / 1000), awayCap(s));
-    var away = secs >= 60, voided = false;
+    var gap = Math.max(0, (now - s.at) / 1000), cap = awayCap(s);
+    var secs = Math.min(gap, cap) + AWAY_LATER * Math.max(0, gap - cap); // seconds of earnings this stretch is worth
+    var away = gap >= 60, voided = false;
     var got = income(s) * secs, from = s.at, events = [];
     var bank = charging(s) ? s.debt * (Math.exp(rate(s) * secs / 3600) - 1) : 0, shark = s.shark * (Math.exp(SHARK_RATE * secs / 3600) - 1);
     var charged = bank + shark;
@@ -476,7 +484,7 @@
     s.at = now;
     // a wager that ran out while the game was closed is called off, not lost
     if (away) {
-      entry(s, 'Away for ' + span(secs) + ': the businesses earned', '+' + money(got));
+      entry(s, 'Away for ' + span(gap) + ': the businesses earned', '+' + money(got));
       if (charged >= 1) entry(s, 'Interest while away', '+' + money(charged), true);
     }
     if (away && s.wager && now >= s.wager.until && progress(s) < s.wager.target) {
@@ -498,7 +506,7 @@
       events.push({ type: 'seized', id: id, n: lost });
     });
     events = events.concat(lending(s, now, rnd || Math.random));
-    return { secs: secs, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided, events: events };
+    return { secs: secs, gap: gap, gain: got, interest: charged, wager: settle(s, now, rnd), voided: voided, events: events };
   }
 
   function save(s) { return JSON.stringify(s); }
@@ -518,6 +526,7 @@
     if (TERMS.some(function (t) { return t.id === d.terms; })) s.terms = d.terms;
     if (PLACES.some(function (p) { return p.id === d.place; })) s.place = d.place;
     LANDMARKS.forEach(function (m) { if (d.marks && d.marks[m.id] === true) s.marks[m.id] = true; });
+    PLACES.concat(TERMS).forEach(function (x) { if (d.firsts && d.firsts[x.id] === true) s.firsts[x.id] = true; });
     BUSINESSES.forEach(function (b) { var k = d.mgr && d.mgr[b.id]; if (k === 'f' || k === 'b') s.mgr[b.id] = k; });
     s.rep = Math.floor(num(d.rep, 1e9));
     // saves from before reputation was reined in, twice: what they hold is recounted the new way (337 became 61, 61 becomes 26)
@@ -589,8 +598,8 @@
   }
 
   var api = {
-    BASE_DEBT: BASE_DEBT, PAYMENTS: PAYMENTS, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP, SHARK_FEE: SHARK_FEE, REP_BONUS: REP_BONUS,
-    TERMS: TERMS, venture: T, PLACES: PLACES, place: place, at: Pl, placesOffered: placesOffered, LANDMARKS: LANDMARKS, has: has, buyMark: buyMark, seedCash: seedCash, awayCap: awayCap, loanFee: loanFee,
+    BASE_DEBT: BASE_DEBT, PAYMENTS: PAYMENTS, BUSINESSES: BUSINESSES, AWAY_CAP: AWAY_CAP, AWAY_LATER: AWAY_LATER, FIRST_REP: FIRST_REP, firstRep: firstRep, SHARK_FEE: SHARK_FEE, REP_BONUS: REP_BONUS,
+    TERMS: TERMS, venture: T, PLACES: PLACES, place: place, at: Pl, placesOffered: placesOffered, LANDMARKS: LANDMARKS, has: has, finished: finished, buyMark: buyMark, seedCash: seedCash, awayCap: awayCap, loanFee: loanFee,
     managerAt: managerAt, managerCost: managerCost, slots: slots, hire: hire, price: price, afford: afford,
     newState: newState, owned: owned, clear: clear, bonus: bonus, nextMilestone: nextMilestone, businessIncome: businessIncome,
     income: income, tapValue: tapValue, tapCost: tapCost, interest: interest, cost: cost, maxBuy: maxBuy, find: find,

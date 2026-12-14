@@ -172,7 +172,7 @@
       return $(id).appendChild(dd);
     });
   }
-  var SELLFACTS = facts('sell-facts', ['Reputation', 'Left to spend', 'Earned in this venture', 'Selling now adds', 'One more point at']);
+  var SELLFACTS = facts('sell-facts', ['Reputation', 'Left to spend', 'Earned in this venture', 'Selling now adds', 'One more point at', 'New place, new terms']);
   var NEXTFACTS = facts('next-facts', ['Venture', 'You will owe', 'You start with', 'You lose', 'You keep']);
   // Each choice opens into its terms sheet when picked.
   var TERMROWS = G.TERMS.map(function (t) {
@@ -191,6 +191,7 @@
     TERMROWS.forEach(function (r) { r.btn.setAttribute('aria-pressed', String(r.t.id === id)); r.dl.hidden = r.t.id !== id; r.box.classList.toggle('on', r.t.id === id); });
   }
   pickTerms('standard');
+  var FIRST = ' The first venture you sell here pays ' + G.FIRST_REP + ' more reputation.';
   // The three places on offer change with every venture sold, so their cards are rebuilt then.
   function drawPlaces() {
     var on = G.placesOffered(s), key = s.run + '|' + nextPlace;
@@ -199,7 +200,7 @@
     placeKey = s.run + '|' + nextPlace;
     $('places').innerHTML = on.map(function (id) {
       var p = G.place(id);
-      return '<div class="choice' + (id === nextPlace ? ' on' : '') + '"><button type="button" data-p="' + id + '" aria-pressed="' + (id === nextPlace) + '"><b>' + p.name + '</b><span>' + p.text + '</span></button></div>';
+      return '<div class="choice' + (id === nextPlace ? ' on' : '') + '"><button type="button" data-p="' + id + '" aria-pressed="' + (id === nextPlace) + '"><b>' + p.name + '</b><span>' + p.text + (s.firsts[id] ? '' : FIRST) + '</span></button></div>';
     }).join('');
   }
   $('places').addEventListener('click', function (e) {
@@ -218,6 +219,8 @@
       ev('mark', p.id);
       persist();
       draw();
+      if (G.finished(s)) ask({ title: 'The town is finished', yes: 'Carry on', only: true,
+        text: 'All ' + G.LANDMARKS.length + ' landmarks stand. It took ' + (s.run + 1) + ' ventures and ' + s.repAll + ' reputation. Nothing is taken away: the town is yours, and the ventures go on for as long as you like.' });
     });
     return pr;
   });
@@ -523,11 +526,13 @@
       put($('sell-text'), !clear ? 'Out of debt, you can sell everything and start a bigger venture with a bigger debt. What this one earned becomes reputation, and every point adds 10% to all you earn, for good.'
         : 'You can sell now, or stay and earn more first. The longer you stay, the more reputation you leave with.');
       drawPlaces();
-      [s.repAll + ' · ' + pct(s.repAll), String(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned']
+      [s.repAll + ' · ' + pct(s.repAll), String(s.rep), G.money(s.runEarned), clear ? rep + ' · ' + pct(rep) : 'Clear the debt first', G.money(G.nextRepAt(s)) + ' earned',
+        (G.firstRep(s) ? '+' + G.firstRep(s) + ' on this sale' : 'Nothing on this sale') + ' \u00b7 ' + Object.keys(s.firsts).filter(function (k) { return k !== 'home' && k !== 'standard'; }).length + ' of ' + (G.PLACES.length + G.TERMS.length - 2) + ' claimed']
         .forEach(function (v, i) { put(SELLFACTS[i], v); });
       ['No. ' + (s.run + 2), G.money(G.nextDebt(s, nextPlace)), G.money(G.nextCash(s, nextPlace)), 'Cash, businesses, managers, training, loans you made', 'Reputation, landmarks']
         .forEach(function (v, i) { put(NEXTFACTS[i], v); });
       TERMROWS.forEach(function (r) {
+        put(r.btn.lastChild, r.t.text + (r.t.id === 'standard' || s.firsts[r.t.id] ? '' : FIRST));
         if (r.dl.hidden) return;
         var rows = G.termSheet(s, r.t, nextPlace), key = rows.map(function (x) { return x.value; }).join('|');
         if (key === r.key) return;
@@ -540,7 +545,7 @@
         pr.btn.disabled = full || pr.p.cost > s.rep;
       });
       var built = G.LANDMARKS.filter(function (m) { return G.has(s, m.id); }).length;
-      put($('marks-note'), 'Built with reputation, kept for good, and they stand in your town. Reputation you spend still adds its 10%. ' + built + ' of ' + G.LANDMARKS.length + ' built, ' + s.rep + ' reputation to spend.');
+      put($('marks-note'), 'Built with reputation, kept for good, and they stand in your town. Reputation you spend still adds its 10%. ' + built + ' of ' + G.LANDMARKS.length + ' built, ' + s.rep + ' reputation to spend.' + (G.finished(s) ? ' The town is finished.' : ''));
       $('sell').disabled = rep < 1;
       put($('sell'), !clear ? 'Clear the debt first' : rep < 1 ? 'Earn more before selling' : 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase());
     }
@@ -573,7 +578,7 @@
     $('dlg-input').hidden = !o.input;
     $('dlg-input').value = o.value || '';
     $('dlg-input').readOnly = !!o.value;
-    $('dlg-no').hidden = !!o.value;
+    $('dlg-no').hidden = !!o.value || !!o.only;
     dlg.returnValue = '';
     dlg.showModal();
     if (o.value) $('dlg-input').select();
@@ -633,7 +638,7 @@
     return { title: 'Sell up on ' + G.TERMS.filter(function (t) { return t.id === nextTerms; })[0].name.toLowerCase() + '?', yes: 'Sell up',
       text: 'You lose every business, your managers, your training, the loans you made and the debt-free doubling, and start again in ' + lower(G.place(nextPlace).name) + ' owing ' + G.money(G.nextDebt(s, nextPlace)) + '. You keep your reputation and landmarks.' };
   }, function () {
-    var rep = G.repGain(s);
+    var rep = G.repGain(s) + G.firstRep(s);
     if (!G.sell(s, Date.now(), nextTerms, nextPlace)) return false;
     ev('sell', rep + ',' + nextTerms + ',' + s.place);
     pickTerms('standard');
@@ -717,12 +722,12 @@
   // ---- time ----
   function frame() {
     var r = G.advance(s, Date.now()), parts = [], kind = '';
-    if (r.secs >= 60) {
-      parts.push('While you were away for ' + span(r.secs) + ', your businesses earned <b>' + G.money(r.gain) + '</b>' +
+    if (r.gap >= 60) {
+      parts.push('While you were away for ' + span(r.gap) + ', your businesses earned <b>' + G.money(r.gain) + '</b>' +
         (r.interest >= 1 ? ' and the debt grew by <b>' + G.money(r.interest) + '</b>' : '') + '.' +
-        (r.secs >= G.awayCap(s) ? ' Only the first ' + G.awayCap(s) / 3600 + ' hours count.' : ''));
+        (r.gap > G.awayCap(s) ? ' The first ' + G.awayCap(s) / 3600 + ' hours count in full, the rest at a quarter.' : ''));
     }
-    if (r.secs >= 60) ev('away', Math.round(r.secs) + ',' + r3(r.gain) + ',' + r3(r.interest));
+    if (r.gap >= 60) ev('away', Math.round(r.secs) + ',' + r3(r.gain) + ',' + r3(r.interest));
     if (r.voided) ev('void');
     if (r.wager) ev(r.wager.won ? 'won' : 'lost', r3(r.wager.stake));
     if (s.stats.secs - lastSnap >= 60 || s.stats.secs < lastSnap) snap();

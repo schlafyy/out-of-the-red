@@ -33,13 +33,14 @@ assert.strictEqual(G.buy(s, 'nonsense', 1), false);
 assert.strictEqual(G.buy(s, 'papers', -3), false);
 near(G.income(s), 0.2);
 
-// ---- time: earnings and interest; a week away counts 8 hours; a clock set backwards counts nothing ----
+// ---- time: earnings and interest; a week away counts 8 hours in full and the rest at a quarter; a clock set backwards counts nothing ----
 var r = G.advance(s, 11000);
 near(r.gain, 2);
 assert.strictEqual(r.interest, 0, 'no interest before the first repayment');
 assert.strictEqual(G.interest(s), 0);
 r = G.advance(s, 11000 + 7 * 86400000);
-near(r.gain, 0.2 * G.AWAY_CAP);
+near(r.gain, 0.2 * (G.AWAY_CAP + 0.25 * (7 * 86400 - G.AWAY_CAP)));
+assert.strictEqual(r.gap, 7 * 86400);
 assert.strictEqual(s.debt, 1000000);
 // after the first repayment it grows 1% an hour
 var g = G.newState(0); g.offerAt = 1e15; g.paid = 1; g.debt = 999000;
@@ -492,3 +493,23 @@ assert.strictEqual(G.load(JSON.stringify({ earned: 5, owned: {}, rep: 337, perks
 assert.deepStrictEqual([G.load('{"v":4,"rep":3,"repAll":50}', 1).repAll, G.load('{"v":4,"rep":30,"repAll":5}', 1).repAll], [50, 30]);
 
 console.log('game rules ok');
+
+// ---- firsts: a new place or new terms pays 10 more reputation, once each; the town is finished with all ten landmarks ----
+var fi = G.newState(0); fi.offerAt = 1e15; fi.debt = 0; fi.runEarned = 4e6; fi.place = 'port'; fi.terms = 'hounded';
+var base = G.repGain(fi);
+assert.strictEqual(G.firstRep(fi), 20);
+G.sell(fi, 0, 'hounded', 'nowhere');
+assert.strictEqual(fi.rep, base + 20);
+assert.strictEqual(G.firstRep(fi), 0, 'home, and hounded already claimed');
+fi = G.load(G.save(fi), 0);
+assert.strictEqual(fi.firsts.port, true);
+assert.strictEqual(G.load(JSON.stringify({ v: 4, firsts: { port: 1, junk: true } }), 0).firsts.port, undefined);
+var plain = G.newState(0); plain.debt = 0; plain.runEarned = 4e6;
+assert.strictEqual(G.firstRep(plain), 0, 'home on standard terms pays nothing extra');
+var fin = G.newState(0); fin.rep = 2000;
+G.LANDMARKS.slice(1).forEach(function (m) { G.buyMark(fin, m.id); });
+assert.strictEqual(G.finished(fin), false);
+G.buyMark(fin, 'station');
+assert.strictEqual(G.finished(fin), true);
+assert.strictEqual(fin.log[0].text, 'The town is finished');
+console.log('firsts and ending ok');
