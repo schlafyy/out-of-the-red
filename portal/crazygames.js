@@ -2,7 +2,7 @@
 // window.Portal is what app.js asks for: the save store, ads at natural breaks, and when to stay quiet.
 // On any other host, or with the SDK blocked, the game runs as on the phone, with no ads and a local save.
 (function () {
-  var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false, busy = false;
+  var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false, busy = false, seq = 0;
   var P = window.Portal = { store: null, rewarded: null, pause: function () {}, happy: function () {}, quiet: function () { return adPlaying; },
     desktop: !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) }; // only for wording: 'Click' or 'Tap'
 
@@ -27,9 +27,9 @@
   function ad(kind, done) {
     if (busy) return done(false, 'busy'); // one ad at a time: two breaks can fall on the same moment
     busy = true;
-    var wall = null, dog;
+    var wall = null, dog, id = ++seq;
     var over = function (ok, err) {
-      if (!busy) return;
+      if (!busy || id !== seq) return;
       busy = false; adPlaying = false; clearTimeout(dog);
       if (wall) { wall.remove(); try { SDK.game.gameplayStart(); } catch (e) { /* not fatal */ } }
       done(ok, err);
@@ -38,7 +38,7 @@
     try {
       SDK.ad.requestAd(kind, {
         adStarted: function () {
-          if (!busy) return;
+          if (!busy || id !== seq) return;
           adPlaying = true;
           clearTimeout(dog); dog = setTimeout(function () { over(false, 'timeout'); }, 120000);
           wall = document.createElement('div'); wall.className = 'adwall'; document.body.appendChild(wall);
@@ -50,7 +50,7 @@
     } catch (e) { over(false, 'other'); }
   }
 
-  SDK.init().then(function () {
+  Promise.race([SDK.init(), new Promise(function (_, no) { setTimeout(no, 8000); })]).then(function () {
     if (SDK.environment !== 'crazygames' && SDK.environment !== 'local') return;
     try { SDK.data.getItem('outofthered.save'); P.store = SDK.data; } catch (e) { /* data module off: local save */ }
     try { P.desktop = SDK.user.systemInfo.device.type === 'desktop'; } catch (e) { /* keep the guess from the pointer */ }
