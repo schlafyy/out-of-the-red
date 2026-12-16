@@ -3,7 +3,8 @@
 // On any other host, or with the SDK blocked, the game runs as on the phone, with no ads and a local save.
 (function () {
   var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false, busy = false;
-  var P = window.Portal = { store: null, rewarded: null, pause: function () {}, happy: function () {}, quiet: function () { return adPlaying; } };
+  var P = window.Portal = { store: null, rewarded: null, pause: function () {}, happy: function () {}, quiet: function () { return adPlaying; },
+    desktop: !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) }; // only for wording: 'Click' or 'Tap'
 
   // Things only the phone version needs: the play log (for balancing) and moving a save between browser and home-screen app.
   var css = document.createElement('style');
@@ -44,6 +45,7 @@
   SDK.init().then(function () {
     if (SDK.environment !== 'crazygames' && SDK.environment !== 'local') return;
     try { SDK.data.getItem('outofthered.save'); P.store = SDK.data; } catch (e) { /* data module off: local save */ }
+    try { P.desktop = SDK.user.systemInfo.device.type === 'desktop'; } catch (e) { /* keep the guess from the pointer */ }
     try { SDK.game.loadingStart(); } catch (e) { /* not fatal */ }
     var muteSetting = function () { return !!(SDK.game.settings && SDK.game.settings.muteAudio); };
     P.quiet = function () { return adPlaying || muteSetting(); };

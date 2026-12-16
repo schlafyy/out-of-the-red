@@ -808,7 +808,7 @@
     draw();
     requestAnimationFrame(frame);
   }
-  if (!s.earned) { note('Tap or hold <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.', '', 0); hint = true; }
+  if (!s.earned) { note((P && P.desktop ? 'Click' : 'Tap') + ' or hold <b>Work a shift</b> to earn your first dollars, then buy a paper round. It keeps earning while you do other things.', '', 0); hint = true; }
   setInterval(persist, 5000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
   window.addEventListener('pagehide', persist);

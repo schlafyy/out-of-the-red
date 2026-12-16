@@ -349,3 +349,13 @@ a.quiet { display: inline-block; line-height: 44px; }
   main { grid-column: 2; grid-row: 1 / 3; max-width: none; overflow-y: auto; padding-bottom: 24px; border-left: 3px double var(--rule); scrollbar-color: var(--rule) transparent; }
   .townwrap { top: -18px; } /* a sticky box stops at the scroller's padding: this puts it back at the very top */
 }
+
+/* With a mouse (a computer, a game portal): every control answers the pointer. Phones never see these. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background: color-mix(in oklch, var(--red) 86%, var(--paper)); }
+  .btn.ink:hover:not(:disabled), .buy:hover:not(:disabled) { background: color-mix(in oklch, var(--ink) 84%, var(--paper)); }
+  .btn.plain:hover:not(:disabled), .choice > button:hover, .qty button:hover:not([aria-pressed="true"]),
+  .tabs button:hover:not([aria-selected="true"]), .work:hover:not(.down) { background: var(--paper-2); }
+  .quiet:hover { color: var(--ink); }
+  .btn, .buy, .choice > button, .qty button, .tabs button, .work { transition: background-color 0.12s; }
+}
