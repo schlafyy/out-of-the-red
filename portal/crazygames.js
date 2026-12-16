@@ -22,24 +22,32 @@
   }
   if (!SDK) return start();
 
-  // An ad: the screen is blocked and the game silent until it ends. done(true) only when it played to the end.
+  // An ad. From its start the screen is blocked and the game silent until it ends. done(true) only when it played to the end, and only once.
+  // A watchdog ends a request that never starts (30 s) or an ad that never reports its end (2 min), so the game can never stay blocked.
   function ad(kind, done) {
     if (busy) return done(false, 'busy'); // one ad at a time: two breaks can fall on the same moment
     busy = true;
-    var wall = document.createElement('div');
-    wall.className = 'adwall';
-    document.body.appendChild(wall);
+    var wall = null, dog;
     var over = function (ok, err) {
-      adPlaying = false; busy = false; wall.remove();
-      try { SDK.game.gameplayStart(); } catch (e) { /* not fatal */ }
+      if (!busy) return;
+      busy = false; adPlaying = false; clearTimeout(dog);
+      if (wall) { wall.remove(); try { SDK.game.gameplayStart(); } catch (e) { /* not fatal */ } }
       done(ok, err);
     };
-    try { SDK.game.gameplayStop(); } catch (e) { /* not fatal */ }
-    SDK.ad.requestAd(kind, {
-      adStarted: function () { adPlaying = true; },
-      adFinished: function () { over(true); },
-      adError: function (e) { over(false, e && e.code); },
-    });
+    dog = setTimeout(function () { over(false, 'timeout'); }, 30000);
+    try {
+      SDK.ad.requestAd(kind, {
+        adStarted: function () {
+          if (!busy) return;
+          adPlaying = true;
+          clearTimeout(dog); dog = setTimeout(function () { over(false, 'timeout'); }, 120000);
+          wall = document.createElement('div'); wall.className = 'adwall'; document.body.appendChild(wall);
+          try { SDK.game.gameplayStop(); } catch (e) { /* not fatal */ }
+        },
+        adFinished: function () { over(true); },
+        adError: function (e) { over(false, e && e.code); },
+      });
+    } catch (e) { over(false, 'other'); }
   }
 
   SDK.init().then(function () {

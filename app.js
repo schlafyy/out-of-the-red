@@ -603,6 +603,7 @@
       $(t.getAttribute('aria-controls')).hidden = t !== e.target;
     });
     window.scrollTo(0, 0);
+    document.querySelector('main').scrollTop = 0; // in two columns the panel scrolls, not the page
     if (id === 'p-sell') ledgerSeen = true;
     draw();
   });
@@ -724,7 +725,7 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) release(); });
   // A held key works like a held finger: Enter or Space on Work, or anywhere when nothing else has the focus.
   document.addEventListener('keydown', function (e) {
-    if ((e.key !== 'Enter' && e.key !== ' ') || (e.target !== work && e.target !== document.body)) return;
+    if ((e.key !== 'Enter' && e.key !== ' ') || (e.target !== work && e.target !== document.body) || e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.adwall')) return;
     e.preventDefault();
     if (e.repeat) return;
     work.classList.add('down');
@@ -734,6 +735,7 @@
   });
   document.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') release(); });
   work.addEventListener('blur', release);
+  window.addEventListener('blur', release); // a key let go in another window never sends its keyup here
   work.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   // CrazyGames build only (P is null on the phone). Ads by choice: a button in the note pays `amount` once the ad has played to the end.
@@ -770,8 +772,11 @@
   }
   // An ad at a natural break (a repayment, the debt cleared, a landmark, a sale): never while Work is held, never in the first five minutes.
   // CrazyGames spaces ads three minutes apart itself.
+  var lastBreak = 0;
   function breather() {
-    if (P && (Date.now() - visit) / 1000 > 300) setTimeout(function () { if (!holding) P.pause(); }, 1200);
+    if (!P || (Date.now() - visit) / 1000 <= 300 || Date.now() - lastBreak < 180000) return;
+    lastBreak = Date.now();
+    setTimeout(function () { if (!holding) P.pause(); }, 1200);
   }
 
   // ---- time ----
