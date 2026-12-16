@@ -259,6 +259,16 @@
   // The town stays under the header while the list scrolls; the header's height changes with its strip and notes.
   if (window.ResizeObserver) new ResizeObserver(function () { document.documentElement.style.setProperty('--top-h', document.querySelector('.top').offsetHeight + 'px'); }).observe(document.querySelector('.top'));
 
+  // Wide, short screens: the town joins the figures on the left, and the tabs move over what they open, on the right.
+  var wide = window.matchMedia && matchMedia('(orientation: landscape) and (min-width: 720px)');
+  function place() {
+    var top = document.querySelector('.top'), wrap = document.querySelector('.townwrap');
+    if (wide && wide.matches) { top.appendChild(wrap); document.body.insertBefore($('tabs'), document.querySelector('main')); }
+    else { $('p-books').insertBefore(wrap, $('place-note')); top.insertBefore($('tabs'), $('note')); }
+  }
+  place();
+  if (wide && wide.addEventListener) wide.addEventListener('change', place);
+
   // ---- the town at the top of Businesses: tap a block to pick that business ----
   var T = window.Town, townKey = '', townSel = null, townAt = null, townCenters = {};
   var ZOOM_MIN = 0.5, ZOOM_MAX = 2, zoom = 1;
@@ -315,6 +325,7 @@
   $('town').addEventListener('click', function (e) {
     var g = e.target.closest && e.target.closest('[data-b]'), id = g && g.getAttribute('data-b');
     townSel = id && id !== townSel ? id : null;
+    if (townSel && $('p-books').hidden) $('t-books').click(); // in two columns the town shows on every tab; its card lives in Businesses
     draw();
   });
   $('tc-buy').addEventListener('click', function () {
@@ -378,7 +389,7 @@
     put($('t-debt'), clear ? 'Lend' : 'Debt');
     $('t-sell').classList.toggle('alert', G.repGain(s) >= 1 && !ledgerSeen);
 
-    if (!$('p-books').hidden) {
+    if (!$('p-books').hidden || (wide && wide.matches)) {
       drawTown(now);
       show($('towncard'), !!townSel);
       show($('place-note'), s.place !== 'home');
