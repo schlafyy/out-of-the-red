@@ -218,6 +218,7 @@
       if (!G.buyMark(s, p.id)) return;
       play('buy');
       ev('mark', p.id);
+      breather();
       persist();
       draw();
       if (P && G.finished(s)) P.happy();
@@ -345,7 +346,7 @@
       $('headline').classList.add('pop');
       $('paidfull').hidden = false;
       play('clear');
-      if (P) P.happy();
+      if (P) { P.happy(); breather(); }
       setTimeout(function () { $('paidfull').hidden = true; }, 4000);
       note('You are out of the red. Everything you earn is now <b>doubled</b>.', 'won', 10);
     }
@@ -610,6 +611,7 @@
     if (!G.pay(s)) return false;
     play('pay');
     ev('pay', s.paid + ',' + r3(s.debt));
+    if (s.paid > before) breather();
     if (s.paid > before) for (var i = before; i < s.paid; i++) stamps[i].classList.add('fresh');
   });
   act('accept', function () {
@@ -648,7 +650,7 @@
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
-    if (P) P.pause(); // the end of a venture: the natural break for an ad
+    breather();
   });
   asked('reset', function () {
     return { title: 'Wipe everything?', yes: 'Wipe it', text: 'Reputation and landmarks included. You go back to owing ' + G.money(G.BASE_DEBT) + ', and it cannot be undone.' };
@@ -734,12 +736,13 @@
   work.addEventListener('blur', release);
   work.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  // CrazyGames build: a short ad, watched only by choice, earns what came in while away a second time.
-  function offerAgain(amount) {
+  // CrazyGames build only (P is null on the phone). Ads by choice: a button in the note pays `amount` once the ad has played to the end.
+  // stay: the note waits until tapped; otherwise it leaves after half a minute.
+  function offerCash(amount, label, stay) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn ink';
-    b.innerHTML = '<span>Watch an ad: earn it again</span><span class="btn-sub">+' + G.money(amount) + '</span>';
+    b.innerHTML = '<span>' + label + '</span><span class="btn-sub">+' + G.money(amount) + '</span>';
     b.addEventListener('click', function (e) {
       e.stopPropagation();
       $('note').hidden = true;
@@ -750,11 +753,25 @@
         ev('adbonus', r3(amount));
         play('buy');
         persist();
-        note('Earned again: <b>' + G.money(amount) + '</b>.', 'won');
+        note('Paid: <b>' + G.money(amount) + '</b>.', 'won');
       });
     });
     $('note').appendChild(b);
-    clearTimeout(noteTimer); // the offer stays until it is taken or tapped away
+    clearTimeout(noteTimer);
+    if (!stay) noteTimer = setTimeout(function () { $('note').hidden = true; }, 30000);
+  }
+  // Every quarter of an hour of play (the first after ten minutes), when nothing else is being said: ten minutes of earnings up front.
+  var visit = Date.now(), nextAdvance = 600;
+  function advanceOffer() {
+    if (!P || !P.rewarded || (Date.now() - visit) / 1000 < nextAdvance || !$('note').hidden || G.income(s) <= 0) return;
+    nextAdvance += 900;
+    note('An advance on your businesses: ten minutes of what they earn, paid now.', '', 0);
+    offerCash(600 * G.income(s), 'Watch an ad: take it', false);
+  }
+  // An ad at a natural break (a repayment, the debt cleared, a landmark, a sale): never while Work is held, never in the first five minutes.
+  // CrazyGames spaces ads three minutes apart itself.
+  function breather() {
+    if (P && (Date.now() - visit) / 1000 > 300) setTimeout(function () { if (!holding) P.pause(); }, 1200);
   }
 
   // ---- time ----
@@ -786,7 +803,8 @@
     });
     if (r.events.length) { play(kind === 'lost' ? 'lost' : 'buy'); persist(); }
     if (parts.length) note(parts.join(' '), kind || '', r.secs >= 60 ? 15 : 8);
-    if (r.gap >= 300 && r.gain >= 1 && P && P.rewarded) offerAgain(r.gain); // five minutes away or more: rare enough to matter
+    if (r.gap >= 300 && r.gain >= 1 && P && P.rewarded) offerCash(r.gain, 'Watch an ad: earn it again', true); // five minutes away or more: rare enough to matter
+    advanceOffer();
     draw();
     requestAnimationFrame(frame);
   }

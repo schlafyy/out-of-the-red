@@ -13,12 +13,14 @@ The aim: the game earns from ads on CrazyGames with no further work. The phone v
 | `portal/crazygames.js` | Connects the game to CrazyGames: it starts their SDK, saves through their Data module (progress follows a logged-in player between devices), mutes during ads and when the site's mute is on, and hides the phone-only Ledger sections (play log, moving a save). |
 | `portal/cover.html` | Draws the covers from a late-game town. Open `cover.html?w=1920&h=1080` and take a picture at that size. |
 
-**The ads, two kinds, both through the SDK:**
+**The ads, all through the SDK, placed as CrazyGames' guide for clicker games recommends** (their benchmark: about 5.5 ads per play, half of them by choice):
 
-- **By choice (rewarded):** coming back after five minutes or more away, the note that reports the away earnings has a button, "Watch an ad: earn it again". If the ad plays to the end, the away earnings are paid a second time. If no ad can be shown, nothing is added and the game says so. The button is never shown when ads are switched off or blocked.
-- **At a natural break (midgame):** one after each sell-up, the end of a venture. CrazyGames enforces the gap between ads itself.
+- **By choice (rewarded), two offers.** Neither is shown when ads are switched off or blocked. If no ad can be shown, nothing is paid and the game says so.
+  - *Welcome back:* coming back after five minutes or more away, the note reporting the away earnings has the button "Watch an ad: earn it again", which pays them a second time. Their guide calls this one of the best-converting places in idle games.
+  - *An advance:* every quarter of an hour of play (the first after ten minutes), when no other note is showing, a note offers ten minutes of earnings now for an ad. It leaves after half a minute. This stands in for the guide's "boost" offer.
+- **At natural breaks (midgame):** after a repayment, clearing the debt, building a landmark, or selling up. Never while Work is held, never in the first five minutes of a visit, one at a time. CrazyGames keeps three minutes between ads itself.
 
-Both were tried in CrazyGames' local test mode: the ad overlay appeared, the screen was blocked during the ad, and the reward was paid once ($19.1M of away earnings took cash from $19.1M to $38.3M).
+All of them were tried in CrazyGames' local test mode: the ad overlay appeared, the screen was blocked during the ad, rewards were paid once ($19.1M of away earnings took cash from $19.1M to $38.3M), and a second break during an ad started no second ad.
 
 ## CrazyGames, step by step
 

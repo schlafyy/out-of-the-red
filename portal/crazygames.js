@@ -2,7 +2,7 @@
 // window.Portal is what app.js asks for: the save store, ads at natural breaks, and when to stay quiet.
 // On any other host, or with the SDK blocked, the game runs as on the phone, with no ads and a local save.
 (function () {
-  var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false;
+  var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false, busy = false;
   var P = window.Portal = { store: null, rewarded: null, pause: function () {}, happy: function () {}, quiet: function () { return adPlaying; } };
 
   // Things only the phone version needs: the play log (for balancing) and moving a save between browser and home-screen app.
@@ -23,11 +23,13 @@
 
   // An ad: the screen is blocked and the game silent until it ends. done(true) only when it played to the end.
   function ad(kind, done) {
+    if (busy) return done(false, 'busy'); // one ad at a time: two breaks can fall on the same moment
+    busy = true;
     var wall = document.createElement('div');
     wall.className = 'adwall';
     document.body.appendChild(wall);
     var over = function (ok, err) {
-      adPlaying = false; wall.remove();
+      adPlaying = false; busy = false; wall.remove();
       try { SDK.game.gameplayStart(); } catch (e) { /* not fatal */ }
       done(ok, err);
     };
