@@ -40,7 +40,15 @@ These steps need your own account. I did not create accounts or sign anything.
    - their mute switch silences the game
 9. **What happens next:** first a Basic Launch of 7 to 21 days. It ends once the game has been live 7 days and has 500 plays, or after 21 days. There are no ads and no earnings during it. CrazyGames then looks at playtime and retention and decides on a Full Launch, which is when ad revenue starts.
 
-**What it will earn:** this is unknown until it runs. Their docs do not state the revenue share (it is in the developer terms PDF, which I could not read here). Earnings depend on how many people play and for how long. Idle games do well on playtime, which is what portals pay on, but most portal games earn little. The first number worth looking at is plays and average playtime after the Basic Launch.
+**What the terms say** (Developer Portal Terms and Conditions of 18.08.2025, read from the PDF linked in their FAQ):
+
+- **Pay** is not a fixed percentage. CrazyGames works it out each month from how many people play the game and how its ads perform (article 5.4). Nothing is paid during the Basic Launch.
+- **Conditions for being paid** (article 5.3): no branding of another game portal, their SDK built in and kept up to date, no ads other than theirs, and a game distinct from existing ones. The CrazyGames zip meets all four.
+- **Not exclusive** (article 3.1): the game may be on other sites too.
+- **Optional exclusivity** (article 5.5): +50% pay for two months if, for two months after Full Launch, the game is on no other browser-game website and CrazyGames hosts it. Steam and the app stores do not count as such sites. Whether the GitHub Pages phone version counts is not stated. Ask them before opting in.
+- **Payment:** 30 days after invoice. Advertisers pay CrazyGames 30 to 90 days after the month, so the first money arrives about two to four months after Full Launch.
+
+**What it will earn:** unknown until it runs. Earnings depend on how many people play and for how long. Idle games do well on playtime, which is what portals pay on, but most portal games earn little. The first number worth looking at is plays and average playtime after the Basic Launch.
 
 ## Texts to paste
 
@@ -69,7 +77,7 @@ Then sell up: start a bigger venture in a new place, on terms you choose. Each s
 - **itch.io:** upload `dist/out-of-the-red-plain.zip` as an HTML game, viewport 960 × 600 or larger. There are no ads; itch lets players pay what they want. Small sums at most.
 - **GameDistribution** pays a share of ad revenue too: 33% per their terms page, read by an agent and not checked by me. It needs its own SDK, which is not built. Ask if you want it after CrazyGames.
 
-CrazyGames asks for no exclusivity in the pages read, but whether other web portals are allowed is in their terms, which were not read. Check before putting the game on GameDistribution as well.
+CrazyGames' terms allow other sites (see above). The one reason to wait is the optional two-month exclusivity bonus.
 
 ## Not checked
 
