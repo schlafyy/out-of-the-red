@@ -15,7 +15,7 @@ The aim: the game earns from ads on CrazyGames with no further work. The phone v
 
 **The ads, two kinds, both through the SDK:**
 
-- **By choice (rewarded):** coming back after a minute or more away, the note that reports the away earnings has a button, "Watch an ad: earn it again". If the ad plays to the end, the away earnings are paid a second time. If no ad can be shown, nothing is added and the game says so. The button is never shown when ads are switched off or blocked.
+- **By choice (rewarded):** coming back after five minutes or more away, the note that reports the away earnings has a button, "Watch an ad: earn it again". If the ad plays to the end, the away earnings are paid a second time. If no ad can be shown, nothing is added and the game says so. The button is never shown when ads are switched off or blocked.
 - **At a natural break (midgame):** one after each sell-up, the end of a venture. CrazyGames enforces the gap between ads itself.
 
 Both were tried in CrazyGames' local test mode: the ad overlay appeared, the screen was blocked during the ad, and the reward was paid once ($19.1M of away earnings took cash from $19.1M to $38.3M).
@@ -33,7 +33,7 @@ These steps need your own account. I did not create accounts or sign anything.
 7. **Covers and video:** upload one cover set and both videos from `portal/store/`.
 8. **Preview tool:** before sending it for review, open the game in their Preview and check:
    - progress survives a reload
-   - come back after a minute or more away: the "earn it again" button appears and pays
+   - come back after five minutes or more away: the "earn it again" button appears and pays
    - selling up shows an ad
    - their mute switch silences the game
 9. **What happens next:** first a Basic Launch of 7 to 21 days. It ends once the game has been live 7 days and has 500 plays, or after 21 days. There are no ads and no earnings during it. CrazyGames then looks at playtime and retention and decides on a Full Launch, which is when ad revenue starts.

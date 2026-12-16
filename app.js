@@ -786,7 +786,7 @@
     });
     if (r.events.length) { play(kind === 'lost' ? 'lost' : 'buy'); persist(); }
     if (parts.length) note(parts.join(' '), kind || '', r.secs >= 60 ? 15 : 8);
-    if (r.gap >= 60 && r.gain >= 1 && P && P.rewarded) offerAgain(r.gain);
+    if (r.gap >= 300 && r.gain >= 1 && P && P.rewarded) offerAgain(r.gain); // five minutes away or more: rare enough to matter
     draw();
     requestAnimationFrame(frame);
   }
