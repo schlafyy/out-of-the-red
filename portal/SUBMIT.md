@@ -9,6 +9,7 @@ The aim: the game earns from ads on CrazyGames with no further work. The phone v
 | `dist/out-of-the-red-crazygames.zip` | The upload for CrazyGames (about 110 KB). Make it again with `node portal/build.mjs` after any change to the game. `dist/` is not in git. |
 | `dist/out-of-the-red-plain.zip` | The same game with no SDK and no ads, for sites such as itch.io. |
 | `portal/store/cover-1920x1080-*.png`, `cover-800x1200-*.png`, `cover-800x800-*.png` | The three cover sizes CrazyGames asks for, each in the light and the dark look. Upload one set. The dark set matches the video. |
+| `portal/store/cover-630x500-dark.png`, `screenshot-1280x720-*.png` | The cover size itch.io uses, and three screenshots (Businesses, Debt, Sell up) for any store page. |
 | `portal/store/preview-1920x1080.mp4`, `preview-1080x1620.mp4` | The landscape (16:9) and portrait (2:3) preview videos: 19.5 seconds, no sound, opening on the dark cover. |
 | `portal/crazygames.js` | Connects the game to CrazyGames: it starts their SDK, saves through their Data module (progress follows a logged-in player between devices), mutes during ads and when the site's mute is on, and hides the phone-only Ledger sections (play log, moving a save). |
 | `portal/cover.html` | Draws the covers from a late-game town. Open `cover.html?w=1920&h=1080` and take a picture at that size. |
