@@ -57,6 +57,8 @@
     try { SDK.game.loadingStart(); } catch (e) { /* not fatal */ }
     var muteSetting = function () { return !!(SDK.game.settings && SDK.game.settings.muteAudio); };
     P.quiet = function () { return adPlaying || muteSetting(); };
+    // the sounds read the setting themselves; registering is what tells CrazyGames the game honours their mute
+    try { SDK.game.addSettingsChangeListener(function () {}); } catch (e) { /* not fatal */ }
     P.pause = function () { ad('midgame', function () {}); };
     P.happy = function () { try { SDK.game.happytime(); } catch (e) { /* not fatal */ } };
     // reward(ok, why): ok only when the ad played to the end. Ads switched off for the game take the offer away for good.
