@@ -68,6 +68,12 @@
         reward(ok, why);
       });
     };
+    // CrazyGames shows no ads in Basic Launch, and their rules forbid a rewarded button that does nothing: offer none then.
+    // The SDK keeps that decision in ad.initInfo (undocumented); this reads it the way the SDK's own ad check does.
+    try {
+      var info = SDK.ad.initInfo, place = info && info.adsAllowedByPlacement && info.adsAllowedByPlacement.rewarded;
+      if (place ? !place.allowed : info && (info.launchFlow === 'basic' || info.isKids || info.isBot)) P.rewarded = null;
+    } catch (e) { /* not readable: the first refused ad takes the offer away instead */ }
     return SDK.ad.hasAdblock().then(function (blocked) { if (blocked) P.rewarded = null; }, function () {});
   }).catch(function () { /* SDK failed: play without it */ }).then(function () {
     start(function () {
