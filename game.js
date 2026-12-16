@@ -610,7 +610,7 @@
     owes: owes, payShark: payShark, garnishing: garnishing, refiLeft: refiLeft, refinance: refinance, REFI_FEE: REFI_FEE, SHARK_RATE: SHARK_RATE,
     familyAmount: familyAmount, askFamily: askFamily, payFamily: payFamily, mortgageCash: mortgageCash, mortgage: mortgage, redeem: redeem, MORT_BACK: MORT_BACK,
     BORROWERS: BORROWERS, LEND_SLOTS: LEND_SLOTS, makeAsk: makeAsk, lend: lend, pass: pass, collect: collect,
-    repGain: repGain, nextDebt: nextDebt, nextCash: nextCash, nextRepAt: nextRepAt, termSheet: termSheet, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
+    gain: gain, repGain: repGain, nextDebt: nextDebt, nextCash: nextCash, nextRepAt: nextRepAt, termSheet: termSheet, sell: sell, span: span, advance: advance, save: save, load: load, money: money,
   };
   if (typeof module !== 'undefined') module.exports = api; else root.Game = api;
 }(this));

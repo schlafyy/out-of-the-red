@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Store pictures for the portals. Open as cover.html?w=1920&h=1080 (also 800x1200, 800x800) and take a picture at that size.
+     The town is drawn by town.js from a late-game save: every business, every landmark, past ventures on the front edge. -->
+<title>Out of the Red: cover</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  html, body { margin: 0; overflow: hidden; }
+  body { position: relative; min-height: 0; background: var(--paper); }
+  .town { position: absolute; inset: 0; height: auto; margin: 0; overflow: hidden; border: 0; }
+  .town svg { position: absolute; }
+  .plate {
+    position: absolute; z-index: 2; padding: 0.32em 0.5em 0.38em;
+    background: var(--paper); border: 0.06em solid var(--ink); border-radius: 0.09em;
+    box-shadow: 0 0.07em 0 0 var(--ink);
+    font: 700 1px/0.92 var(--display); letter-spacing: -0.025em; color: var(--ink); text-align: center;
+  }
+  .plate::after { content: ""; position: absolute; inset: 0.09em; border: 0.012em solid var(--rule); border-radius: 0.05em; pointer-events: none; }
+  .plate { white-space: nowrap; }
+  .plate b { display: block; color: var(--red); }
+</style>
+</head>
+<body>
+<div class="town" id="town"></div>
+<h1 class="plate" id="plate">Out of the<b>Red</b></h1>
+<script src="../game.js"></script>
+<script src="../town.js"></script>
+<script>
+  var q = new URLSearchParams(location.search), W = +q.get('w') || 1920, H = +q.get('h') || 1080;
+  document.body.style.width = W + 'px'; document.body.style.height = H + 'px';
+  var G = window.Game, s = G.newState(0);
+  var have = [240, 210, 180, 150, 120, 100, 75, 55, 40, 30, 20, 12];
+  G.BUSINESSES.forEach(function (b, i) { s.owned[b.id] = have[i]; });
+  G.LANDMARKS.forEach(function (m) { s.marks[m.id] = true; });
+  s.past = ['standard', 'hardmoney', 'nocredit', 'hounded', 'handson', 'standard', 'hardmoney', 'nocredit', 'hounded', 'handson', 'standard', 'hardmoney'];
+  var r = Town.draw(G, s, { t: 7 }), box = document.getElementById('town');
+  box.innerHTML = r.svg;
+  // Zoom so the busy middle of town fills the frame; the corners of the map fall outside.
+  var svg = box.firstChild, zoom = +q.get('zoom') || Math.max(W / r.width, H / r.height) * (W > H ? 1.55 : W === H ? 1.9 : 2.2);
+  svg.setAttribute('width', r.width * zoom); svg.setAttribute('height', r.height * zoom);
+  var fx = +q.get('fx') || 0.5, fy = +q.get('fy') || (W > H ? 0.42 : 0.46); // which point of the town sits in the middle
+  svg.style.left = (W / 2 - r.width * zoom * fx) + 'px'; svg.style.top = (H / 2 - r.height * zoom * fy) + 'px';
+  var plate = document.getElementById('plate'), size = Math.round(W > H ? H * 0.16 : W * 0.16);
+  plate.style.fontSize = size + 'px';
+  if (W > H) { plate.style.left = Math.round(W * 0.06) + 'px'; plate.style.top = Math.round(H * 0.09) + 'px'; }
+  else { plate.style.left = '50%'; plate.style.transform = 'translateX(-50%)'; plate.style.top = Math.round(H * 0.07) + 'px'; }
+</script>
+</body>
+</html>

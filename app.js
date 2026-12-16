@@ -1,10 +1,11 @@
 // The screen: draws the state from game.js and turns taps into its actions.
 (function () {
   var G = window.Game;
+  var P = window.Portal || null; // the CrazyGames build (portal/crazygames.js): its save store and ads. Null on the phone.
   var KEY = 'outofthered.save';
   var $ = function (id) { return document.getElementById(id); };
   var stored = null;
-  try { stored = localStorage.getItem(KEY); } catch (e) { /* private mode: play without saving */ }
+  try { stored = (P && P.store || localStorage).getItem(KEY); } catch (e) { /* private mode: play without saving */ }
   var s = G.load(stored, Date.now());
   var qty = '1';
   var wasClear = G.clear(s);
@@ -14,7 +15,7 @@
 
   function persist() {
     try {
-      localStorage.setItem(KEY, G.save(s));
+      (P && P.store || localStorage).setItem(KEY, G.save(s));
       if (plogDirty) { localStorage.setItem(LOGKEY, plog.join('\n')); plogDirty = false; }
     } catch (e) { /* storage full or blocked */ }
   }
@@ -64,7 +65,7 @@
     clear: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.13, i === 3 ? 0.7 : 0.16, 0.12, 'triangle'); }); },
   };
   function play(name) {
-    if (muted) return;
+    if (muted || (P && P.quiet())) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!audio && AC) audio = new AC();
@@ -219,6 +220,7 @@
       ev('mark', p.id);
       persist();
       draw();
+      if (P && G.finished(s)) P.happy();
       if (G.finished(s)) ask({ title: 'The town is finished', yes: 'Carry on', only: true,
         text: 'All ' + G.LANDMARKS.length + ' landmarks stand. It took ' + (s.run + 1) + ' ventures and ' + s.repAll + ' reputation. Nothing is taken away: the town is yours, and the ventures go on for as long as you like.' });
     });
@@ -343,6 +345,7 @@
       $('headline').classList.add('pop');
       $('paidfull').hidden = false;
       play('clear');
+      if (P) P.happy();
       setTimeout(function () { $('paidfull').hidden = true; }, 4000);
       note('You are out of the red. Everything you earn is now <b>doubled</b>.', 'won', 10);
     }
@@ -645,6 +648,7 @@
     stamps.forEach(function (li) { li.classList.remove('fresh'); });
     ledgerSeen = false;
     note('Sold. Venture no. ' + (s.run + 1) + ' starts with <b>' + rep + '</b> more reputation and a debt of <b>' + G.money(s.debt) + '</b>.');
+    if (P) P.pause(); // the end of a venture: the natural break for an ad
   });
   asked('reset', function () {
     return { title: 'Wipe everything?', yes: 'Wipe it', text: 'Reputation and landmarks included. You go back to owing ' + G.money(G.BASE_DEBT) + ', and it cannot be undone.' };
@@ -716,8 +720,41 @@
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { work.addEventListener(t, release); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) release(); });
-  work.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) shift(work.offsetWidth / 2); });
+  // A held key works like a held finger.
+  work.addEventListener('keydown', function (e) {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+    e.preventDefault();
+    work.classList.add('down');
+    holdX = work.offsetWidth / 2;
+    shift(holdX);
+    if (!holding) holding = setInterval(function () { shift(holdX); }, 200);
+  });
+  work.addEventListener('keyup', release);
+  work.addEventListener('blur', release);
   work.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // CrazyGames build: a short ad, watched only by choice, earns what came in while away a second time.
+  function offerAgain(amount) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ink';
+    b.innerHTML = '<span>Watch an ad: earn it again</span><span class="btn-sub">+' + G.money(amount) + '</span>';
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      $('note').hidden = true;
+      if (!P.rewarded) return;
+      P.rewarded(function (ok) {
+        if (!ok) { note('No ad could be shown, so nothing was added.'); return; }
+        G.gain(s, amount);
+        ev('adbonus', r3(amount));
+        play('buy');
+        persist();
+        note('Earned again: <b>' + G.money(amount) + '</b>.', 'won');
+      });
+    });
+    $('note').appendChild(b);
+    clearTimeout(noteTimer); // the offer stays until it is taken or tapped away
+  }
 
   // ---- time ----
   function frame() {
@@ -748,6 +785,7 @@
     });
     if (r.events.length) { play(kind === 'lost' ? 'lost' : 'buy'); persist(); }
     if (parts.length) note(parts.join(' '), kind || '', r.secs >= 60 ? 15 : 8);
+    if (r.gap >= 60 && r.gain >= 1 && P && P.rewarded) offerAgain(r.gain);
     draw();
     requestAnimationFrame(frame);
   }
@@ -769,7 +807,7 @@
       return all.length + ':' + h;
     });
   }
-  if (location.protocol === 'https:') {
+  if (location.protocol === 'https:' && !P) { // a portal serves its own copy: no offline copy, no self-update
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
     fingerprint().then(function (v) { started = v; }, function () { /* offline: check next time */ });
     document.addEventListener('visibilitychange', function () {

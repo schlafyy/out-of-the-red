@@ -1,0 +1,63 @@
+// The CrazyGames build only (portal/build.mjs puts it in front of the game): starts their SDK, then the game.
+// window.Portal is what app.js asks for: the save store, ads at natural breaks, and when to stay quiet.
+// On any other host, or with the SDK blocked, the game runs as on the phone, with no ads and a local save.
+(function () {
+  var SDK = window.CrazyGames && window.CrazyGames.SDK, adPlaying = false;
+  var P = window.Portal = { store: null, rewarded: null, pause: function () {}, happy: function () {}, quiet: function () { return adPlaying; } };
+
+  // Things only the phone version needs: the play log (for balancing) and moving a save between browser and home-screen app.
+  var css = document.createElement('style');
+  css.textContent = 'section:has(#log-title), section:has(#move-title) { display: none; } body { user-select: none; -webkit-user-select: none; }' +
+    '.adwall { position: fixed; inset: 0; z-index: 99; background: rgb(0 0 0 / 0.6); }';
+  document.head.appendChild(css);
+
+  function start(ready) {
+    ['game.js', 'town.js', 'app.js'].forEach(function (src) {
+      var el = document.createElement('script');
+      el.src = src; el.async = false; // in order
+      if (src === 'app.js' && ready) el.onload = ready;
+      document.body.appendChild(el);
+    });
+  }
+  if (!SDK) return start();
+
+  // An ad: the screen is blocked and the game silent until it ends. done(true) only when it played to the end.
+  function ad(kind, done) {
+    var wall = document.createElement('div');
+    wall.className = 'adwall';
+    document.body.appendChild(wall);
+    var over = function (ok, err) {
+      adPlaying = false; wall.remove();
+      try { SDK.game.gameplayStart(); } catch (e) { /* not fatal */ }
+      done(ok, err);
+    };
+    try { SDK.game.gameplayStop(); } catch (e) { /* not fatal */ }
+    SDK.ad.requestAd(kind, {
+      adStarted: function () { adPlaying = true; },
+      adFinished: function () { over(true); },
+      adError: function (e) { over(false, e && e.code); },
+    });
+  }
+
+  SDK.init().then(function () {
+    if (SDK.environment !== 'crazygames' && SDK.environment !== 'local') return;
+    try { SDK.data.getItem('outofthered.save'); P.store = SDK.data; } catch (e) { /* data module off: local save */ }
+    try { SDK.game.loadingStart(); } catch (e) { /* not fatal */ }
+    var muteSetting = function () { return !!(SDK.game.settings && SDK.game.settings.muteAudio); };
+    P.quiet = function () { return adPlaying || muteSetting(); };
+    P.pause = function () { ad('midgame', function () {}); };
+    P.happy = function () { try { SDK.game.happytime(); } catch (e) { /* not fatal */ } };
+    // reward(ok, why): ok only when the ad played to the end. Ads switched off for the game take the offer away for good.
+    P.rewarded = function (reward) {
+      ad('rewarded', function (ok, why) {
+        if (why === 'adsDisabled' || why === 'adblock') P.rewarded = null;
+        reward(ok, why);
+      });
+    };
+    return SDK.ad.hasAdblock().then(function (blocked) { if (blocked) P.rewarded = null; }, function () {});
+  }).catch(function () { /* SDK failed: play without it */ }).then(function () {
+    start(function () {
+      try { SDK.game.loadingStop(); SDK.game.gameplayStart(); } catch (e) { /* outside CrazyGames */ }
+    });
+  });
+}());
