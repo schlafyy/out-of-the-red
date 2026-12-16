@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "portal/cover.html"
+        ],
+        "createdAt": "2026-12-16T02:03:10.412Z",
+        "reason": "Cover-image generator, not UI: the title plate's 1px base is replaced by script with a size of 128-173px before the picture is taken; every other measure is in em."
+      }
+    ]
+  }
+}
