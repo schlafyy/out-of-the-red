@@ -16,6 +16,9 @@ This file is the rules reference. Every number here lives in `game.js`; when a n
 | `test.js` | `node test.js` must run to the end without an error (it prints `game rules ok` and a line for each later group of tests). |
 | `sim.js` | `node sim.js`: a bot plays the rules and reports how long each venture takes. Not loaded by the page. |
 | `soak.js` | `node soak.js <minutes> <seed>`: random players for 150 days each, every step checked. Not loaded by the page. |
+| `portal/` | The web-portal version (CrazyGames, itch.io): `node portal/build.mjs` makes the zips in `dist/`. Store pictures, videos and the submission steps are in `portal/SUBMIT.md`. Not loaded by the phone version. |
+
+On a wide, short screen (a computer, a phone on its side) the figures and the Work key sit in a left column and the open tab scrolls on the right. Holding Space or Enter works shifts like a held finger.
 
 No build step and no dependencies. Pushing to `main` publishes through GitHub Pages; an open home-screen app compares its files with the live ones each time it comes back to the front and reloads when they differ.
 

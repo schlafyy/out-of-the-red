@@ -26,7 +26,7 @@ function page(withSdk) {
 const tar = 'C:\\Windows\\System32\\tar.exe';
 for (const [name, withSdk] of [['crazygames', true], ['plain', false]]) {
   const out = join(root, 'dist', name);
-  rmSync(out, { recursive: true, force: true });
+  if (existsSync(out)) for (const f of readdirSync(out)) rmSync(join(out, f), { recursive: true, force: true }); // empty it, keep the folder (a server may be running in it)
   mkdirSync(join(out, 'fonts'), { recursive: true });
   for (const f of files) copyFileSync(join(root, f), join(out, f));
   copyFileSync(join(root, 'portal', 'crazygames.js'), join(out, 'crazygames.js'));

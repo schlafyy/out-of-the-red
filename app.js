@@ -720,16 +720,17 @@
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { work.addEventListener(t, release); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) release(); });
-  // A held key works like a held finger.
-  work.addEventListener('keydown', function (e) {
-    if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+  // A held key works like a held finger: Enter or Space on Work, or anywhere when nothing else has the focus.
+  document.addEventListener('keydown', function (e) {
+    if ((e.key !== 'Enter' && e.key !== ' ') || (e.target !== work && e.target !== document.body)) return;
     e.preventDefault();
+    if (e.repeat) return;
     work.classList.add('down');
     holdX = work.offsetWidth / 2;
     shift(holdX);
     if (!holding) holding = setInterval(function () { shift(holdX); }, 200);
   });
-  work.addEventListener('keyup', release);
+  document.addEventListener('keyup', function (e) { if (e.key === 'Enter' || e.key === ' ') release(); });
   work.addEventListener('blur', release);
   work.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
